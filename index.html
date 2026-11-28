@@ -921,7 +921,6 @@ function renderPeq() {
         <div class="peq-ctl">
         <div class="f"><span>ความถี่ (Hz)</span><input type="range" min="0" max="1000" data-k="f"><input type="number" min="20" max="20000" step="1" data-k="fn"></div>
         <div class="f"><span>เกน (dB)</span><input type="range" min="-15" max="15" step="0.5" data-k="g"><input type="number" min="-15" max="15" step="0.5" data-k="gn"></div>
-        <div class="f"><span>Q</span><input type="range" min="0" max="1000" data-k="q"><input type="number" min="0.3" max="10" step="0.01" data-k="qn"></div>
         </div>`;
       const q = s => row.querySelector(s);
       q('.ftbtn').onclick = () => {
@@ -937,8 +936,6 @@ function renderPeq() {
       q('[data-k=fn]').onchange = e => { mix.peq[i].f = Math.min(20000, Math.max(20, Number(e.target.value) || 1000)); renderPeq(); changed(); };
       q('[data-k=g]').oninput = e => { mix.peq[i].g = Number(e.target.value); renderPeq(); changed(); };
       q('[data-k=gn]').onchange = e => { mix.peq[i].g = Math.min(15, Math.max(-15, Number(e.target.value) || 0)); renderPeq(); changed(); };
-      q('[data-k=q]').oninput = e => { mix.peq[i].q = Math.round(logVal(e.target.value / 1000, 0.3, 10) * 100) / 100; renderPeq(); changed(); };
-      q('[data-k=qn]').onchange = e => { mix.peq[i].q = Math.min(10, Math.max(0.3, Number(e.target.value) || 0.7)); renderPeq(); changed(); };
       q('.del').onclick = () => { mix.peq.splice(i, 1); list.innerHTML = ''; renderPeq(); changed(); };
       list.appendChild(row);
     });
@@ -952,8 +949,6 @@ function renderPeq() {
     if (document.activeElement !== q('[data-k=fn]')) q('[data-k=fn]').value = p.f;
     q('[data-k=g]').value = p.g; q('[data-k=g]').disabled = !gOk;
     if (document.activeElement !== q('[data-k=gn]')) q('[data-k=gn]').value = p.g; q('[data-k=gn]').disabled = !gOk;
-    if (document.activeElement !== q('[data-k=q]')) q('[data-k=q]').value = Math.round(logPos(p.q, 0.3, 10) * 1000);
-    if (document.activeElement !== q('[data-k=qn]')) q('[data-k=qn]').value = p.q;
   });
 }
 $('peqOn').onclick = () => { mix.peqOn = !mix.peqOn; renderPeq(); changed(); };
