@@ -111,13 +111,14 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 <section>
   <h2>การตอบสนองรวม
     <span class="legend"><b style="background:var(--acc)"></b>L<b style="background:var(--accR)"></b>R</span>
+    <button id="peqAdd2" title="เพิ่มจุด PEQ (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด PEQ</button>
     <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button>
     <span class="spacer"></span>
     <button id="hrBtn" title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
     <span id="hdr">Headroom 0.0 dB</span>
   </h2>
   <canvas id="resp"></canvas>
-  <div class="note">ลากจุด PEQ บนกราฟเพื่อเปลี่ยนความถี่และเกน หมุนล้อเมาส์บนจุดเพื่อเปลี่ยน Q</div>
+  <div class="note">แตะสองครั้งบนกราฟเพื่อเพิ่มจุด PEQ ตรงนั้น · ลากจุดเพื่อเปลี่ยนความถี่และเกน · หมุนล้อเมาส์บนจุดเพื่อเปลี่ยน Q</div>
 </section>
 
 <section>
@@ -901,7 +902,8 @@ $('mute').onclick = () => { mix.mute = !mix.mute; $('mute').classList.toggle('on
 function renderPeq() {
   $('peqOn').classList.toggle('on', mix.peqOn); $('peqOn').textContent = mix.peqOn ? 'เปิด' : 'ปิด';
   $('peqCount').textContent = mix.peq.length + '/' + EQ.PEQ_MAX + ' จุด';
-  $('peqAdd').disabled = mix.peq.length >= EQ.PEQ_MAX;
+  $('peqAdd').disabled = $('peqAdd2').disabled = mix.peq.length >= EQ.PEQ_MAX;
+  $('peqAdd2').textContent = mix.peq.length >= EQ.PEQ_MAX ? 'PEQ ครบ 8 จุด' : '+ เพิ่มจุด PEQ';
   const list = $('peqList');
   if (list.children.length !== mix.peq.length) {
     list.innerHTML = '';
@@ -948,12 +950,29 @@ function renderPeq() {
   });
 }
 $('peqOn').onclick = () => { mix.peqOn = !mix.peqOn; renderPeq(); changed(); };
-$('peqAdd').onclick = () => {
-  if (mix.peq.length >= EQ.PEQ_MAX) return;
-  const used = mix.peq.map(p => p.f), cand = [1000, 250, 4000, 100, 2000, 500, 8000, 60];
-  mix.peq.push({ t: 'pk', f: cand.find(f => used.indexOf(f) < 0) || 1000, g: 0, q: 1 });
+// เพิ่มจุด PEQ: ไม่ระบุตำแหน่ง = เลือกความถี่ที่ยังว่าง, ระบุ = ตรงที่แตะบนกราฟ
+function addPeq(f, g) {
+  if (mix.peq.length >= EQ.PEQ_MAX) return false;
+  if (!mix.peqOn) mix.peqOn = true;
+  if (f === undefined) { const used = mix.peq.map(p => p.f), cand = [1000, 250, 4000, 100, 2000, 500, 8000, 60]; f = cand.find(c => used.indexOf(c) < 0) || 1000; }
+  mix.peq.push({ t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(15, Math.max(-15, g)) * 2) / 2, q: 1 });
   renderPeq(); changed();
-};
+  return true;
+}
+$('peqAdd').onclick = () => addPeq();
+$('peqAdd2').onclick = () => addPeq();
+// แตะสองครั้ง (หรือดับเบิลคลิก) บนพื้นที่ว่างของกราฟ = เพิ่มจุดตรงนั้น
+let lastTap = { t: 0, x: 0, y: 0 };
+cv.addEventListener('pointerup', e => {
+  if (dragIdx >= 0) return;
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, now = performance.now();
+  const dbl = now - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 24;
+  lastTap = { t: dbl ? 0 : now, x, y };
+  if (!dbl || hit(e).i >= 0) return;
+  const g = geom();
+  if (x < g.padL || y > g.h - g.padB) return;
+  addPeq(fOf(x, g), dbOf(y, g));
+});
 
 // GEQ
 const geqEl = $('geq'), bandEls = [];
