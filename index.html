@@ -91,6 +91,13 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .vfader{position:relative;width:44px;height:200px;touch-action:none;outline:none;user-select:none;-webkit-user-select:none}
 .vfader .vf-rail{position:absolute;left:50%;top:9px;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
 .vfader .vf-fill{position:absolute;left:50%;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:var(--acc)}
+.vfader .vf-ceil{position:absolute;left:0;right:0;height:2px;background:var(--bad);opacity:.85;display:none}
+.ceilbox{display:grid;gap:4px;justify-items:stretch;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.ceilbox .cl{font-size:12px;color:var(--dim)}
+.ceilbox .cs{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px}
+.ceilbox .cs button{padding:6px 0;font-size:18px;font-weight:700;line-height:1}
+.ceilbox .cs b{text-align:center;font-size:16px;white-space:nowrap;min-width:64px}
+.ceilbox .cn{font-size:11px;color:var(--dim);min-height:1em;max-width:160px}
 .vfader .vf-zero{position:absolute;left:6px;right:6px;height:1px;background:var(--dim);opacity:.6}
 .vfader .vf-thumb{position:absolute;left:2px;width:40px;height:18px;border-radius:5px;background:var(--knob);border:1px solid var(--line);cursor:grab;touch-action:none}
 .vfader .vf-thumb::after{content:"";position:absolute;left:8px;right:8px;top:8px;height:2px;background:var(--panel)}
@@ -143,13 +150,8 @@ header .pill{max-width:46vw}
 </section>
 
 <section id="boxPanel" class="hide">
-  <h2>ตั้งค่ากล่อง</h2>
-  <div class="row">
-    <label class="row">เพดานเสียงสูงสุด <input type="number" id="ceil" min="-60" max="0" step="1" value="-30"> dB</label>
-    <button id="ceilSet">บันทึกเพดาน</button>
-    <button id="pull">โหลดค่าจากกล่อง</button>
-    <span class="note" id="boxNote">เพดานจำกัดระดับขาออกสูงสุดของกล่อง ถ้าเสียบหูฟังตรง ให้ตั้งไว้ต่ำ (-30 dB ขึ้นไป)</span>
-  </div>
+  <h2>วิธีใช้กล่อง</h2>
+  <span class="note" id="boxNote"></span>
   <p class="note" style="margin:10px 0 0">วิธีเชื่อมต่อ: กด "เชื่อมต่อกล่อง" ด้านบน แล้วเลือก "EQ-Box" ในรายการ (ต่อแบบ BLE ไม่ต้องจับคู่ก่อน)
     · Android ใช้ Chrome · iPhone ใช้แอป Bluefy (Safari ต่อบลูทูธไม่ได้) · คอมใช้ Chrome หรือ Edge
     · ปุ่ม "พอร์ต COM" ใช้ต่อผ่าน Bluetooth Serial หรือสาย USB แทน</p>
@@ -251,11 +253,16 @@ header .pill{max-width:46vw}
   <div class="master">
     <div class="fader">
       <div class="vfader" id="fader" role="slider" tabindex="0" aria-label="Main" aria-valuemin="-60" aria-valuemax="10" title="จับปุ่มแล้วลากเพื่อปรับ (แตะรางไม่เปลี่ยนค่า)">
-        <div class="vf-rail"></div><div class="vf-fill"></div><div class="vf-zero"></div><div class="vf-thumb"></div>
+        <div class="vf-rail"></div><div class="vf-fill"></div><div class="vf-zero"></div><div class="vf-ceil" title="เพดาน: Main ดันเกินเส้นนี้ไม่ได้"></div><div class="vf-thumb"></div>
       </div>
       <span class="big" id="faderV"></span>
     </div>
-    <div style="display:grid;gap:8px">
+    <div style="display:grid;gap:8px;align-content:end">
+      <div class="ceilbox" title="Main ดันขึ้นได้ไม่เกินค่านี้ · กด + แล้วเสียงไม่ดังขึ้นเอง ต้องดัน Main เอง · กด − ต่ำกว่า Main = Main ลดตาม">
+        <span class="cl">เพดาน Main</span>
+        <div class="cs"><button id="ceilDn" aria-label="ลดเพดาน">−</button><b id="ceilV">—</b><button id="ceilUp" aria-label="เพิ่มเพดาน">+</button></div>
+        <span class="cn" id="ceilNote"></span>
+      </div>
       <button id="mute" class="mute">Mute</button>
       <button id="resetAll">รีเซ็ตทั้งหมด</button>
     </div>
@@ -544,6 +551,7 @@ const link = { kind: null, port: null, writer: null, reader: null, rx: null, mtu
 function setLink(ok, text) {
   $('stLink').className = 'pill ' + (ok ? 'ok' : 'bad');
   $('stLink').textContent = text || (ok ? 'กล่องออนไลน์' : 'ติดต่อกล่องไม่ได้');
+  try { showCeil(); } catch (e) {}   // ต่อ/หลุด: เปิด-ปิดแถบเพดาน
 }
 function onLine(line) {
   if (!line.startsWith('@')) return;
@@ -735,22 +743,40 @@ async function pollStatus() {
   }
   if (link.port) pollT = setTimeout(pollStatus, 3000);
 }
+// ---------- เพดาน = ขีดสูงสุดของ Main (ตั้งในกล่อง) ----------
+let ceilDb = 10;                       // ไม่ได้ต่อกล่อง = ไม่จำกัด (Main สูงสุด +10)
+const capDb = () => link.port ? ceilDb : 10;
+function showCeil() {
+  const on = !!link.port;
+  $('ceilV').textContent = on ? (ceilDb > 0 ? '+' : '') + ceilDb + ' dB' : '—';
+  $('ceilDn').disabled = !on || ceilDb <= -40; $('ceilUp').disabled = !on || ceilDb >= 10;
+  if (!on) $('ceilNote').textContent = 'ต่อกล่องก่อนจึงตั้งได้';
+  else if ($('ceilNote').textContent === 'ต่อกล่องก่อนจึงตั้งได้') $('ceilNote').textContent = '';
+  const c = fdr.querySelector('.vf-ceil'), show = on && ceilDb < 10;
+  c.style.display = show ? 'block' : 'none';
+  if (show) { const h = fdr.clientHeight || 200, travel = h - 18; c.style.top = ((100 - dbToFader(ceilDb)) / 200 * travel + 8) + 'px'; }
+}
+// ลดเพดานต่ำกว่า Main: ดึง Main ลงตาม (เบาลงเท่านั้น)  เพิ่มเพดาน: Main คงเดิม
+function applyCap() { if (mix.fader > capDb()) { mix.fader = capDb(); renderAll(); changed(); } }
 async function getCeil() {
   const r = await request('!ceil?', '@ceil');
-  if (r !== null && r !== '' && isFinite(Number(r))) $('ceil').value = Number(r);
+  if (r !== null && r !== '' && isFinite(Number(r))) { ceilDb = Number(r); showCeil(); applyCap(); }
 }
-$('ceilSet').onclick = async () => {
-  const v = Math.max(-60, Math.min(0, Number($('ceil').value) || -30));
-  const r = await request('!ceil ' + v, '@ceil');
-  $('boxNote').textContent = r !== null ? 'บันทึกเพดาน ' + r + ' dB แล้ว' : 'ส่งค่าไม่สำเร็จ (กด "เชื่อมต่อกล่อง" ก่อน)';
-};
-$('pull').onclick = async () => {
-  const r = await request('!get', '@mix');
-  if (r === null) { $('boxNote').textContent = 'โหลดค่าไม่สำเร็จ (กด "เชื่อมต่อกล่อง" ก่อน)'; return; }
-  try { mix = EQ.sanitize(JSON.parse(r)); $('peqList').innerHTML = ''; renderAll(); changed(false); $('boxNote').textContent = 'โหลดค่าจากกล่องแล้ว'; }
-  catch (e) { $('boxNote').textContent = 'โหลดค่าไม่สำเร็จ'; }
-};
-
+// ปุ่ม − / + ทีละ 1 dB  กดเพิ่มแล้วเสียงไม่ดังขึ้น (เป็นแค่ขีดจำกัด) ส่งเข้ากล่องหลังหยุดกด 0.4 วินาที
+let ceilT = 0;
+function stepCeil(d) {
+  if (!link.port) return;
+  ceilDb = Math.max(-40, Math.min(10, ceilDb + d));
+  showCeil(); applyCap();
+  $('ceilNote').textContent = d > 0 ? 'เสียงไม่ดังขึ้นเอง · ดัน Main ถ้าอยากดังขึ้น' : (mix.fader >= ceilDb ? 'Main ลดลงตามเพดาน' : '');
+  clearTimeout(ceilT);
+  ceilT = setTimeout(async () => {
+    const r = await request('!ceil ' + ceilDb, '@ceil');
+    if (r === null) $('ceilNote').textContent = 'ส่งค่าไม่สำเร็จ ลองใหม่';
+  }, 400);
+}
+$('ceilDn').onclick = () => stepCeil(-1);
+$('ceilUp').onclick = () => stepCeil(+1);
 // ---------- เสียงทดสอบบนคอม ----------
 let ac = null, node = null, srcNode = null, audioEl = null, bypass = false, sp = null;
 async function ensureAudio() {
@@ -1147,7 +1173,8 @@ function faderLayout(p) {
   fdr.setAttribute('aria-valuenow', mix.fader); fdr.setAttribute('aria-valuetext', fmtDb(mix.fader) + ' dB');
 }
 function faderSet(p) {
-  const db = faderToDb(Math.max(-100, Math.min(100, p)));
+  const db = Math.min(faderToDb(Math.max(-100, Math.min(100, p))), capDb());   // ดันเกินเพดานไม่ได้
+  p = Math.min(p, dbToFader(capDb()));
   faderLayout(p);
   if (db === mix.fader) return;
   mix.fader = db; $('faderV').textContent = fmtDb(db) + ' dB'; changed();
@@ -1174,6 +1201,7 @@ fdr.addEventListener('keydown', e => {   // คีย์บอร์ด: ที�
 });
 window.addEventListener('resize', () => faderLayout(fPos));
 renders.push(() => { faderLayout(dbToFader(mix.fader)); $('faderV').textContent = fmtDb(mix.fader) + ' dB'; $('mute').classList.toggle('on', mix.mute); });
+renders.push(showCeil);
 $('mute').onclick = () => { mix.mute = !mix.mute; $('mute').classList.toggle('on', mix.mute); changed(); };
 
 // PEQ
@@ -1308,6 +1336,7 @@ $('geqFlat').onclick = () => { mix.gl.fill(0); mix.gr.fill(0); renderGeq(); chan
 let resetRampT = 0;
 function rampFader(from, to, T = 1500) {
   clearInterval(resetRampT);
+  to = Math.min(to, capDb()); from = Math.min(from, to);   // ไม่เกินเพดาน
   if (to <= from) { mix.fader = to; renderAll(); changed(); return; }
   mix.fader = from; renderAll(); changed();
   const t0 = performance.now();
