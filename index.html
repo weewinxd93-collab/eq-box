@@ -122,9 +122,10 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .stereo label.balctl output{white-space:nowrap}
 #monoBtn.on{background:var(--acc);color:#fff;font-weight:700}
 .lockBtn{font-size:12px;padding:4px 10px;margin-left:6px;font-weight:700}
-.lockBtn.lk,#lockAll.lk{background:var(--bad);color:#fff;border-color:var(--bad)}
-.lockBtn.un,#lockAll.un{background:var(--ok);color:#fff;border-color:var(--ok)}
-#lockAll{font-weight:700}
+/* ปุ่มล็อกแบบกรอบ (เหมือนป้ายสถานะ): พื้นโปร่ง กรอบ+ตัวอักษรสี ไม่แสบตา · แดง = ล็อก · เขียว = ปรับได้ */
+.lockBtn,#lockAll{background:transparent;border:1px solid var(--line);border-radius:999px;font-weight:600}
+.lockBtn.lk,#lockAll.lk{color:var(--bad);border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.lockBtn.un,#lockAll.un{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,transparent)}
 section.locked [inert]{opacity:.42;filter:grayscale(.5)}
 section:has(> h2 > .lockBtn){outline:2px solid var(--ok);outline-offset:-2px}   /* ปรับได้ = กรอบเขียวทึบ */
 section.locked, section.locked:has(> h2 > .lockBtn){outline:2px solid var(--bad);outline-offset:-2px}   /* ล็อกอยู่ = กรอบแดงทึบ */
@@ -1674,6 +1675,20 @@ lockSecs.forEach(sec => {
 });
 $('lockAll').onclick = () => { const all = lockSecs.every(s => s.classList.contains('locked')); lockSecs.forEach(s => setLock(s, !all)); };
 renderLockAll();
+// ล็อกเองอัตโนมัติ: มีส่วนที่ปลดล็อกอยู่ และไม่ได้แตะ/ลาก/พิมพ์เลย 60 วินาที → ล็อกทุกส่วน
+// (ระหว่างลากแถบ pointermove นับเป็นการใช้งาน จึงไม่ล็อกกลางคัน) · 15 วินาทีสุดท้ายนับถอยหลังบนปุ่มหัว
+const AUTO_LOCK_S = 60;
+let lastTouch = Date.now();
+['pointerdown', 'pointermove', 'keydown', 'wheel', 'input', 'touchstart'].forEach(ev =>
+  document.addEventListener(ev, e => { if (ev !== 'pointermove' || e.buttons || e.pointerType === 'touch') lastTouch = Date.now(); }, { capture: true, passive: true }));
+setInterval(() => {
+  const open = lockSecs.some(s => !s.classList.contains('locked'));
+  if (!open) { lastTouch = Date.now(); return; }
+  const left = AUTO_LOCK_S - Math.floor((Date.now() - lastTouch) / 1000);
+  if (left <= 0) { lockSecs.forEach(s => setLock(s, true)); return; }
+  renderLockAll();
+  if (left <= 15) $('lockAll').textContent = '🔒 ล็อกทั้งหมด (ล็อกเองใน ' + left + ' วิ)';
+}, 1000);
 renderAll();
 setSpecMode(specMode);
 applyTheme(THEMES.indexOf(store.get('eqtheme')) >= 0 ? store.get('eqtheme') : 'auto');
