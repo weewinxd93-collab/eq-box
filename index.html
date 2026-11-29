@@ -112,6 +112,20 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .grbar div{position:absolute;right:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .08s linear}
 .grbox b{font-size:13px;text-align:right;white-space:nowrap}
 .grbox .cn{font-size:11px;color:var(--dim);min-height:1em;max-width:160px}
+.tonerow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.tonerow .tl{font-size:13px;font-weight:600}
+.tonerow label.ctl{flex:1 1 240px;max-width:360px;grid-template-columns:44px 1fr 56px}
+#toneSeg button.on{background:var(--warn);color:#1b1e24;font-weight:700}
+#toneSeg button[data-t=off].on{background:var(--acc);color:#fff}
+.stereo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.stereo label.balctl{flex:1 1 260px;max-width:420px;grid-template-columns:64px 1fr 120px}
+.stereo label.balctl output{white-space:nowrap}
+#monoBtn.on{background:var(--acc);color:#fff;font-weight:700}
+.lockBtn{font-size:12px;padding:4px 10px;margin-left:6px;font-weight:700}
+.lockBtn.lk{background:var(--warn);color:#1b1e24}
+.lockBtn.un{background:var(--ok);color:#fff}
+section.locked [inert]{opacity:.42;filter:grayscale(.5)}
+section.locked{outline:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);outline-offset:-1px}
 .ceilbox{display:grid;gap:4px;justify-items:stretch;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .ceilbox .cl{font-size:12px;color:var(--dim)}
 .ceilbox .cs{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px}
@@ -148,6 +162,7 @@ header .pill{max-width:46vw}
   <h1>EQ Box</h1>
   <span id="ipWrap" class="row hide"><button id="connBtn">เชื่อมต่อกล่อง</button><button id="connCom" class="hide" title="ต่อผ่าน Bluetooth Serial หรือสาย USB แทน BLE">พอร์ต COM</button></span>
   <span class="spacer"></span>
+  <button id="lockAll" title="ล็อกทุกส่วนที่ปรับเสียงได้ กันมือไปโดน (Mute ยังกดได้เสมอ)">🔒 ล็อกทั้งหมด</button>
   <button id="themeBtn" title="เปลี่ยนธีมหน้าเว็บ: อัตโนมัติ (ตามเครื่อง) / สว่าง / มืด">ธีม: อัตโนมัติ</button>
   <span class="pill" id="stSrc">ไม่ได้เชื่อมต่อ</span>
   <span class="pill" id="stLink"></span>
@@ -199,6 +214,8 @@ header .pill{max-width:46vw}
     <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
     <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
     <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
+    <button id="pExport" title="บันทึกค่าที่มิกซ์อยู่เป็นไฟล์ในเครื่องนี้ (เก็บได้ไม่จำกัด ส่งต่อได้)">⬇ บันทึกเป็นไฟล์</button>
+    <button id="pImport" title="เปิดไฟล์ค่าที่เคยบันทึก (Main/Mute คงเดิม)">⬆ เปิดไฟล์</button><input type="file" id="pFile" accept=".json,application/json" hidden>
     <span class="note" id="presetNote"></span>
   </div>
   <canvas id="resp"></canvas>
@@ -232,6 +249,12 @@ header .pill{max-width:46vw}
     </div>
   </div>
   <div class="note" style="margin-top:8px" id="xoNote"></div>
+  <div class="tonerow" title="เสียงทดสอบเล่นในกล่องแทนเพลง ผ่าน EQ/ครอสโอเวอร์/Main/ลิมิตเตอร์ · เริ่มเบาและค่อย ๆ ดังขึ้น · ปิดเองถ้าหน้าเว็บหลุด">
+    <span class="tl">เสียงทดสอบในกล่อง</span>
+    <span class="seg" id="toneSeg"><button data-t="off" class="on">ปิด</button><button data-t="pink">พิงก์นอยส์</button><button data-t="sweep">กวาดความถี่</button></span>
+    <label class="ctl">ระดับ <input type="range" id="toneLvl" min="-40" max="-12" step="1" value="-30"><output id="toneLvlV">-30 dB</output></label>
+    <span class="note" id="toneNote">ใช้คู่กับปุ่มเปิด/ตัดเสียงของแต่ละช่อง เพื่อฟังลำโพงทีละย่าน</span>
+  </div>
 </section>
 <section style="grid-column:1/-1">
   <h2>TONE (โทนเสียง) <button id="toneReset" title="เกน 0 dB และความถี่กลับเป็น 100 Hz / 1 kHz / 8 kHz">รีเซ็ต</button></h2>
@@ -289,6 +312,10 @@ header .pill{max-width:46vw}
       <button id="mute" class="mute">Mute</button>
       <button id="resetAll">รีเซ็ตทั้งหมด</button>
     </div>
+  </div>
+  <div class="stereo">
+    <button id="monoBtn" title="รวมเสียงซ้าย+ขวาเป็นเสียงเดียว · ใช้เมื่อมีลำโพงตัวเดียว หรือวางลำโพงห่างกันกลางแจ้ง · ไม่ทำให้ดังขึ้น">Mono: ปิด</button>
+    <label class="ctl balctl" title="ลากไปทางไหน ฝั่งนั้นเด่น (ลดเสียงอีกฝั่งลง ไม่เพิ่มเสียงฝั่งใด)">บาลานซ์ <input type="range" id="bal" min="-12" max="12" step="0.5" value="0"><output id="balV">กลาง</output></label>
   </div>
 </section>
 </main>
@@ -355,7 +382,7 @@ const EQ = (() => {
 
   function defaults() {
     return { tone: { b: 0, m: 0, t: 0, bf: 100, mf: 1000, tf: 8000 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
-      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000 };
+      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000, mono: false, bal: 0 };
   }
   // ตรวจช่วงทุกฟิลด์ (ตรงกับ sanitize()/parseMix ในเฟิร์มแวร์)
   function sanitize(o) {
@@ -370,7 +397,8 @@ const EQ = (() => {
       peqOn: bool(o.peqOn, d.peqOn), peq: [], geqOn: bool(o.geqOn, d.geqOn),
       range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: bool(o.autoHr, false),
       xb: (typeof o.xb === 'number' && isFinite(o.xb)) ? (o.xb & 7) : 7,
-      xlo: num(o.xlo, 250, 30, 1000), xhi: num(o.xhi, 3000, 1000, 16000), mlo: num(o.mlo, 250, 40, 2000), mhi: num(o.mhi, 3000, 500, 16000)
+      xlo: num(o.xlo, 250, 30, 1000), xhi: num(o.xhi, 3000, 1000, 16000), mlo: num(o.mlo, 250, 40, 2000), mhi: num(o.mhi, 3000, 500, 16000),
+      mono: bool(o.mono, false), bal: num(o.bal, 0, -12, 12)   // Mono / บาลานซ์ (ลดอย่างเดียว)
     };
     if (m.mhi < m.mlo * 1.5) m.mhi = m.mlo * 1.5;
     if (Array.isArray(o.peq)) for (const p of o.peq) {
@@ -404,7 +432,8 @@ const EQ = (() => {
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
     const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
-    return { st, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xg, xon: (m.xb & 7) !== 7 };
+    return { st, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xg, xon: (m.xb & 7) !== 7,
+      mono: m.mono ? 1 : 0, balL: m.bal > 0 ? f32(dbToLin(-m.bal)) : 1, balR: m.bal < 0 ? f32(dbToLin(m.bal)) : 1 };
   }
 
   // ตัวประมวลผลแบบบล็อก 128 เฟรม (ตรงกับ eq::Processor)
@@ -414,6 +443,7 @@ const EQ = (() => {
       this.cur = []; this.tgt = []; this.settled = []; this.ident = []; this.s = [];
       for (let k = 0; k < STAGES; k++) { this.cur.push(ID.slice()); this.tgt.push(ID.slice()); this.settled.push(true); this.ident.push(true); this.s.push([0, 0, 0, 0]); }
       this.preC = this.preT = 1; this.postC = this.postT = 0; this.outC = this.outT = 1;
+      this.monoC = this.monoT = 0; this.blC = this.blT = this.brC = this.brT = 1;   // Mono / บาลานซ์ (ตรงกับ eq_dsp.h)
       this.xc = [ID.slice(), ID.slice(), ID.slice(), ID.slice()]; this.xs = [new Array(16).fill(0), new Array(16).fill(0)];
       this.xgC = [1, 1, 1]; this.xgT = [1, 1, 1]; this.xon = false; this.xact = false;
       this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)  lrelK/ld = ปล่อยแบบ d = 1 - เกน
@@ -429,6 +459,7 @@ const EQ = (() => {
         this.tgt[k] = b.slice(); this.ident[k] = isId(b);
       }
       this.preT = T.pre; this.postT = T.post;
+      this.monoT = T.mono || 0; this.blT = T.balL === undefined ? 1 : T.balL; this.brT = T.balR === undefined ? 1 : T.balR;
       if (T.xc) {
         this.xc = T.xc.map(c => c.slice()); this.xgT = T.xg.slice(); this.xon = T.xon;
         if (this.xon && !this.xact) { this.xact = true; this.xs = [new Array(16).fill(0), new Array(16).fill(0)]; this.xgC = [1, 1, 1]; }
@@ -454,6 +485,15 @@ const EQ = (() => {
         const c = this.cur[k], t = this.tgt[k]; let d = 0;
         for (let j = 0; j < 5; j++) { c[j] = f32(c[j] + a * (t[j] - c[j])); d += Math.abs(t[j] - c[j]); }
         if (d < 1e-5) { this.cur[k] = t.slice(); this.settled[k] = true; if (this.ident[k]) this.s[k] = [0, 0, 0, 0]; }
+      }
+      { // Mono: ผสมซ้าย/ขวาเข้าหากันแบบค่อย ๆ เปลี่ยน (ตรงกับ eq_dsp.h)
+        const mN = this.step(this.monoC, this.monoT), m0 = this.monoC;
+        if (m0 === 1 && mN === 1) for (let i = 0; i < BLOCK; i++) { const c = f32(0.5 * f32(L[i] + R[i])); L[i] = c; R[i] = c; }   // โมโนเต็มที่: เท่ากันพอดี
+        else if (m0 !== 0 || mN !== 0) for (let i = 0; i < BLOCK; i++) {
+          const hh = f32(0.5 * f32(m0 + f32((mN - m0) * f32((i + 1) * f32(1 / BLOCK))))), l = L[i], r = R[i];
+          L[i] = f32(l + f32(hh * f32(r - l))); R[i] = f32(r + f32(hh * f32(l - r)));
+        }
+        this.monoC = mN;
       }
       const preN = this.step(this.preC, this.preT); Proc.ramp(L, R, this.preC, preN); this.preC = preN;
       for (let k = 0; k < STAGES; k++) {
@@ -481,7 +521,10 @@ const EQ = (() => {
         if (!this.xon && gN.every(g => g === 1)) this.xact = false;
       }
       const postN = this.step(this.postC, this.postT), outN = this.step(this.outC, this.outT);
-      Proc.ramp(L, R, this.postC * this.outC, postN * outN); this.postC = postN; this.outC = outN;
+      const blN = this.step(this.blC, this.blT), brN = this.step(this.brC, this.brT), a0 = this.postC * this.outC, a1 = postN * outN;
+      if (this.blC === 1 && blN === 1 && this.brC === 1 && brN === 1) Proc.ramp(L, R, a0, a1);   // บาลานซ์ตรงกลาง: เหมือนเดิมทุกบิต
+      else { const dl = (a1 * blN - a0 * this.blC) / BLOCK, dr = (a1 * brN - a0 * this.brC) / BLOCK; for (let i = 0; i < BLOCK; i++) { L[i] *= a0 * this.blC + dl * (i + 1); R[i] *= a0 * this.brC + dr * (i + 1); } }
+      this.postC = postN; this.outC = outN; this.blC = blN; this.brC = brN;
       // ลิมิตเตอร์ปลายทางแบบมองล่วงหน้า + ค้าง (ตรงกับ eq_dsp.h ทุกขั้น): หน่วง LOOK-1 ตัวอย่าง ไล่เกนลงเป็นเส้นตรง ปล่อย ~80 ms
       const thr = f32(this.limit * 0.97), relK = this.lrelK, K = this.LOOK, ev = this.lenv, dl = this.ldl, dr = this.ldr, dqv = this.dqv, dqt = this.dqt;
       let d = this.ld, gmin = 1, sum = 0, li = this.li, dqh = this.dqh, dqn = this.dqn, lt = this.lt; const H = this.HOLD;
@@ -721,6 +764,7 @@ async function autoConnect() {
 async function disconnectBox(msg) {
   const p = link.port, kind = link.kind; if (!p && !msg) return;
   link.port = null; link.kind = null;
+  if (toneState !== 'off') { toneState = 'off'; try { renderTone(); } catch (e) {} }   // กล่องจะปิดเสียงทดสอบเองภายใน 30 วินาที
   link.waiters.splice(0).forEach(x => { clearTimeout(x.t); x.resolve(null); });
   if (kind === 'ble') { try { if (p && p.gatt.connected) p.gatt.disconnect(); } catch (e) {} link.rx = null; }
   try { if (link.reader) { const r = link.reader; link.reader = null; await r.cancel(); r.releaseLock(); } } catch (e) {}
@@ -780,6 +824,7 @@ async function pollStatus() {
     try {
       const s = JSON.parse(r);
       const src = s.source || {}, st = src.state || 'disconnected';
+      if (s.tone === 'off' && toneState !== 'off') { toneState = 'off'; renderTone(); $('toneNote').textContent = 'เสียงทดสอบหยุดแล้ว'; }
       const label = { playing: 'กำลังเล่น', connected: 'เชื่อมต่อแล้ว', disconnected: 'ยังไม่มีเครื่องส่งเพลง' }[st] || st;
       $('stSrc').textContent = (st === 'disconnected' ? '' : (src.name || '') + ' · ') + label;
       $('stSrc').className = 'pill ' + (st === 'playing' ? 'ok' : st === 'connected' ? 'warn' : '');
@@ -1217,7 +1262,7 @@ let rDrag = null;
 document.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
   for (const el of document.querySelectorAll('input[type=range]')) {
-    if (el.disabled || !el.offsetParent) continue;
+    if (el.disabled || el.inert || el.closest('[inert]') || !el.offsetParent) continue;   // ถูกล็อก = ลากไม่ได้
     const g = rangeGeom(el), x = e.clientX, y = e.clientY;
     const inCross = g.vert ? (x >= g.r.left - 10 && x <= g.r.right + 10) : (y >= g.r.top - 12 && y <= g.r.bottom + 12);
     if (!inCross) continue;
@@ -1474,6 +1519,63 @@ $('resetAll').onclick = () => {
   btn.classList.add('on');
   startCd('all', btn, 10, n => '✓ รีเซ็ตแล้ว · ↶ ย้อนกลับ (' + n + ' วิ)', allBtnIdle);
 };
+// ---------- Mono / บาลานซ์ (ค่าของลำโพง เก็บในกล่อง) ----------
+const balText = b => b === 0 ? 'กลาง' : (b > 0 ? 'ขวาเด่น (ซ้าย -' : 'ซ้ายเด่น (ขวา -') + Math.abs(b).toFixed(1).replace('.0', '') + ' dB)';
+$('monoBtn').onclick = () => { mix.mono = !mix.mono; renderAll(); changed(); };
+$('bal').oninput = () => { mix.bal = Math.max(-12, Math.min(12, Number($('bal').value))); $('balV').textContent = balText(mix.bal); changed(); };
+renders.push(() => {
+  $('monoBtn').classList.toggle('on', !!mix.mono); $('monoBtn').textContent = 'Mono: ' + (mix.mono ? 'เปิด' : 'ปิด');
+  if (rDrag?.el !== $('bal')) $('bal').value = mix.bal || 0;
+  $('balV').textContent = balText(mix.bal || 0);
+});
+
+// ---------- เสียงทดสอบในกล่อง (ไม่บันทึก · หน้าเว็บต่ออายุทุก 10 วินาที ถ้าหลุด กล่องปิดเองใน 30 วินาที) ----------
+let toneState = 'off', toneDbv = -30, toneKeep = 0, toneLvlT = 0;
+function renderTone() {
+  document.querySelectorAll('#toneSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === toneState));
+  if (rDrag?.el !== $('toneLvl')) $('toneLvl').value = toneDbv;
+  $('toneLvlV').textContent = toneDbv + ' dB';
+  clearInterval(toneKeep); toneKeep = 0;
+  if (toneState !== 'off') toneKeep = setInterval(() => { if (link.port && toneState !== 'off') request('!tone ' + toneState + ' ' + toneDbv, '@tone'); }, 10000);
+}
+async function sendTone() {
+  if (!link.port) { toneState = 'off'; renderTone(); $('toneNote').textContent = 'ต่อกล่องก่อนจึงใช้เสียงทดสอบได้'; return; }
+  const r = await request('!tone ' + toneState + ' ' + toneDbv, '@tone');
+  $('toneNote').textContent = r === null ? 'ส่งคำสั่งไม่สำเร็จ (ต้องอัปโหลดเฟิร์มแวร์ใหม่ก่อน)'
+    : toneState === 'off' ? 'ปิดเสียงทดสอบแล้ว เพลงกลับมาเล่นตามปกติ'
+    : (toneState === 'pink' ? 'พิงก์นอยส์' : 'กวาดความถี่ 20 Hz → 20 kHz ทุก 8 วินาที') + ' · ค่อย ๆ ดังขึ้นใน 2.5 วินาที · เพลงหยุดชั่วคราว';
+  if (r === null && toneState !== 'off') { toneState = 'off'; renderTone(); }
+}
+document.querySelectorAll('#toneSeg button').forEach(b => b.onclick = () => { toneState = b.dataset.t; renderTone(); sendTone(); });
+$('toneLvl').oninput = () => {
+  toneDbv = Math.max(-40, Math.min(-12, Math.round(Number($('toneLvl').value)))); $('toneLvlV').textContent = toneDbv + ' dB';
+  clearTimeout(toneLvlT); if (toneState !== 'off') toneLvlT = setTimeout(sendTone, 250);
+};
+renderTone();
+
+// ---------- สำรองค่าเป็นไฟล์ / เปิดไฟล์ ----------
+$('pExport').onclick = () => {
+  const d = new Date(), pad = v => String(v).padStart(2, '0');
+  const name = 'eqbox-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+  const blob = new Blob([JSON.stringify({ app: 'EQ-Box', ver: 1, saved: d.toISOString(), mix }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  presetNote('บันทึกไฟล์ ' + name + ' แล้ว (อยู่ในโฟลเดอร์ดาวน์โหลด)');
+};
+$('pImport').onclick = () => $('pFile').click();
+$('pFile').onchange = async () => {
+  const f = $('pFile').files[0]; $('pFile').value = '';
+  if (!f) return;
+  try {
+    if (f.size > 200000) throw new Error('big');
+    const j = JSON.parse(await f.text()), src = j && typeof j === 'object' && j.mix ? j.mix : j;
+    if (!src || typeof src !== 'object') throw new Error('bad');
+    const m = EQ.sanitize(src);
+    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal;   // Main/Mute/Mono/บาลานซ์ คงเดิม
+    mix = m; $('peqList').innerHTML = ''; renderAll(); changed();
+    presetNote('เปิดไฟล์ ' + f.name + ' แล้ว (Main ไม่เปลี่ยน)');
+  } catch (e) { presetNote('เปิดไฟล์ไม่ได้: ไม่ใช่ไฟล์ค่าของ EQ Box'); }
+};
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
 // ---------- ค่าที่บันทึก 3 ช่อง ----------
@@ -1531,7 +1633,7 @@ document.querySelectorAll('.pslot .pload').forEach(b => b.onclick = async () => 
   if (link.port) { const r = await request('!pload ' + n, '@mix'); if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} } }
   else { try { const s = store.get('eqpreset' + n); if (s) m = EQ.sanitize(JSON.parse(s)); } catch (e) {} }
   if (!m) { presetNote('ช่อง ' + n + ' ว่างหรือโหลดไม่ได้'); return; }
-  m.fader = mix.fader; m.mute = mix.mute;        // Main ไม่เปลี่ยน
+  m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal;   // Main/Mute/Mono/บาลานซ์ ไม่เปลี่ยน (เป็นค่าของลำโพง ไม่ใช่ของเพลง)
   mix = m; $('peqList').innerHTML = ''; renderAll();
   changed(!link.port ? true : false);            // ต่อกล่องอยู่: กล่องใช้ค่าแล้ว ไม่ต้องส่งซ้ำ
   presetNote('เรียกใช้ช่อง ' + n + ' แล้ว (Main ไม่เปลี่ยน)');
@@ -1563,6 +1665,29 @@ function renderAll() {
   renderPeq(); renderGeq(); draw();
 }
 
+// ---------- ระบบล็อก: กันมือไปโดน (เปิดหน้ามา = ล็อกทุกส่วนเสมอ) ----------
+// ล็อก = ใส่ inert ให้ทุกปุ่ม/แถบ/กราฟในส่วนนั้น (แตะ ลาก พิมพ์ ไม่ได้) ยกเว้นปุ่มที่ทำให้เบาลง: Mute, ปิดเสียงทดสอบ
+const LOCK_SEL = 'input, button, select, textarea, canvas, .vfader';
+const LOCK_FREE = el => el.classList.contains('lockBtn') || el.id === 'mute' || (el.closest('#toneSeg') && el.dataset.t === 'off');
+const lockSecs = [...document.querySelectorAll('main section')].filter(s => !s.id && s.querySelector('input[type=range], input[type=number], .vfader, .pslot, #peqList'));
+function applyLock(sec) {
+  const on = sec.classList.contains('locked');
+  sec.querySelectorAll(LOCK_SEL).forEach(el => { if (LOCK_FREE(el)) return; if (el.inert !== on) el.inert = on; });
+  const b = sec.querySelector('.lockBtn'), txt = on ? '🔒 ล็อกอยู่ (กดเพื่อปลด)' : '🔓 ปรับได้ (กดเพื่อล็อก)';
+  if (b.textContent !== txt) b.textContent = txt;   // เปลี่ยนเฉพาะเมื่อต่าง ไม่งั้นตัวเฝ้าดู (MutationObserver) วนไม่จบ
+  b.classList.toggle('lk', on); b.classList.toggle('un', !on);
+}
+function setLock(sec, on) { sec.classList.toggle('locked', on); applyLock(sec); }
+lockSecs.forEach(sec => {
+  const b = document.createElement('button'); b.className = 'lockBtn'; b.type = 'button';
+  b.title = 'ล็อก = แตะหรือลากอะไรในส่วนนี้ไม่ได้ กันมือไปโดนจนเสียงดังกระทันหัน';
+  b.onclick = () => setLock(sec, !sec.classList.contains('locked'));
+  const h2 = sec.querySelector('h2'); h2.insertBefore(b, h2.childNodes[1] || null);
+  // ปุ่ม/แถบที่สร้างใหม่ภายหลัง (เช่น จุด PEQ) ต้องถูกล็อกด้วย
+  new MutationObserver(() => { if (sec.classList.contains('locked')) applyLock(sec); }).observe(sec, { childList: true, subtree: true });
+  setLock(sec, true);
+});
+$('lockAll').onclick = () => lockSecs.forEach(s => setLock(s, true));
 renderAll();
 setSpecMode(specMode);
 applyTheme(THEMES.indexOf(store.get('eqtheme')) >= 0 ? store.get('eqtheme') : 'auto');
