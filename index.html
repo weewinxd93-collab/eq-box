@@ -177,12 +177,11 @@ header .pill{max-width:46vw}
 
 <div class="grid2">
 <section>
-  <h2>อินพุต</h2>
-  <label class="ctl">Trim <input type="range" id="trim" min="-12" max="12" step="0.5"><output id="trimV"></output></label>
-  <div class="row" style="margin-top:8px">
-    <button id="hpfOn">Low cut</button>
-  </div>
-  <label class="ctl" style="margin-top:8px">ความถี่ <input type="range" id="hpf" min="0" max="1000" step="1"><output id="hpfV"></output></label>
+  <h2>ครอสโอเวอร์ (ทดสอบลำโพง)</h2>
+  <span class="seg" id="xoSeg"><button data-x="all" class="on">ทั้งหมด</button><button data-x="low">เบส</button><button data-x="mid">กลาง</button><button data-x="high">แหลม</button></span>
+  <label class="ctl" style="margin-top:10px">เบส | กลาง <input type="range" id="xlo" min="0" max="1000" step="1"><output id="xloV"></output></label>
+  <label class="ctl" style="margin-top:6px">กลาง | แหลม <input type="range" id="xhi" min="0" max="1000" step="1"><output id="xhiV"></output></label>
+  <div class="note" style="margin-top:6px" id="xoNote"></div>
 </section>
 <section>
   <h2>TONE</h2>
@@ -223,9 +222,10 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, SHARED = 12, STAGES = SHARED + 2 * NB, SMOOTH = 0.020;
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020;
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
+  const XO = ['all','low','mid','high'];
   const ID = [1,0,0,0,0];
   const f32 = Math.fround;
   const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
@@ -282,7 +282,7 @@ const EQ = (() => {
 
   function defaults() {
     return { tone: { b: 0, m: 0, t: 0 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
-      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false };
+      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xo: 'all', xlo: 250, xhi: 3000 };
   }
   // ตรวจช่วงทุกฟิลด์ (ตรงกับ sanitize()/parseMix ในเฟิร์มแวร์)
   function sanitize(o) {
@@ -294,8 +294,10 @@ const EQ = (() => {
       tone: { b: num(tone.b, 0, -10, 10), m: num(tone.m, 0, -10, 10), t: num(tone.t, 0, -10, 10) },
       trim: num(o.trim, 0, -12, 12), hpfOn: bool(o.hpfOn, d.hpfOn), hpf: num(o.hpf, 80, 20, 400),
       peqOn: bool(o.peqOn, d.peqOn), peq: [], geqOn: bool(o.geqOn, d.geqOn),
-      range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: bool(o.autoHr, false)
+      range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: bool(o.autoHr, false),
+      xo: XO.indexOf(o.xo) >= 0 ? o.xo : 'all', xlo: num(o.xlo, 250, 40, 1000), xhi: num(o.xhi, 3000, 1000, 12000)
     };
+    if (m.xhi < m.xlo * 2) m.xhi = m.xlo * 2;
     if (Array.isArray(o.peq)) for (const p of o.peq) {
       if (m.peq.length >= PEQ_MAX) break;
       if (!p || TYPES.indexOf(p.t) < 0) continue;
@@ -312,7 +314,10 @@ const EQ = (() => {
   function buildTargets(m, fs) {
     const st = [], cen = new Array(STAGES).fill(0);
     for (let k = 0; k < STAGES; k++) st.push(ID.slice());
-    if (m.hpfOn) { st[0] = coef('hp', m.hpf, 0, f32(0.707), fs); cen[0] = m.hpf; }
+    // ช่อง 0 (Low cut เดิม) ว่างไว้ · ครอสโอเวอร์ LR4 (Butterworth Q 0.7071 สองตัวต่อกัน) ตรงกับ eq_dsp.h
+    const q7 = f32(0.7071);
+    if (m.xo === 'low' || m.xo === 'mid') { const c = coef(m.xo === 'low' ? 'lp' : 'hp', m.xlo, 0, q7, fs); st[XOVER] = c; st[XOVER + 1] = c.slice(); cen[XOVER] = cen[XOVER + 1] = m.xlo; }
+    if (m.xo === 'mid' || m.xo === 'high') { const k = m.xo === 'mid' ? XOVER + 2 : XOVER, c = coef(m.xo === 'mid' ? 'lp' : 'hp', m.xhi, 0, q7, fs); st[k] = c; st[k + 1] = c.slice(); cen[k] = cen[k + 1] = m.xhi; }
     st[1] = coef('ls', 100, m.tone.b, f32(0.7), fs); cen[1] = 100;
     st[2] = coef('pk', 1000, m.tone.m, f32(0.7), fs); cen[2] = 1000;
     st[3] = coef('hs', 8000, m.tone.t, f32(0.7), fs); cen[3] = 8000;
@@ -323,7 +328,7 @@ const EQ = (() => {
       cen[SHARED + i] = cen[SHARED + NB + i] = GEQ_F[i];
     }
     const peak = peakDb(st, cen, fs), head = (m.autoHr === true && peak > 0) ? -peak : 0;
-    return { st, pre: dbToLin(m.trim), post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head };
+    return { st, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head };
   }
 
   // ตัวประมวลผลแบบบล็อก 128 เฟรม (ตรงกับ eq::Processor)
@@ -926,15 +931,37 @@ function bindRange(id, get, set, fmt) {
   return () => { el.value = get(); if (out) out.textContent = fmt(get()); };
 }
 const renders = [
-  bindRange('trim', () => mix.trim, v => mix.trim = v, v => fmtDb(v) + ' dB'),
   bindRange('tb', () => mix.tone.b, v => mix.tone.b = v, v => fmtDb(v) + ' dB'),
   bindRange('tm', () => mix.tone.m, v => mix.tone.m = v, v => fmtDb(v) + ' dB'),
   bindRange('tt', () => mix.tone.t, v => mix.tone.t = v, v => fmtDb(v) + ' dB'),
 ];
-// Low cut (สไลเดอร์แบบ log 20..400 Hz)
-$('hpf').oninput = () => { mix.hpf = Math.round(logVal($('hpf').value / 1000, 20, 400)); $('hpfV').textContent = mix.hpf + ' Hz'; changed(); };
-renders.push(() => { $('hpf').value = Math.round(logPos(mix.hpf, 20, 400) * 1000); $('hpfV').textContent = mix.hpf + ' Hz'; $('hpfOn').classList.toggle('on', mix.hpfOn); });
-$('hpfOn').onclick = () => { mix.hpfOn = !mix.hpfOn; $('hpfOn').classList.toggle('on', mix.hpfOn); changed(); };
+// ครอสโอเวอร์ทดสอบลำโพง: เลือกช่วงที่ปล่อยออก + จุดตัด (แถบแบบ log)
+const XO_NOTE = {
+  all: 'ปล่อยเสียงทุกย่านตามปกติ',
+  low: 'ปล่อยเฉพาะเบส (ต่ำกว่าจุดตัด เบส|กลาง) ใช้ทดสอบซับวูฟเฟอร์/วูฟเฟอร์',
+  mid: 'ปล่อยเฉพาะเสียงกลาง (ระหว่างจุดตัดทั้งสอง) ใช้ทดสอบลำโพงเสียงกลาง',
+  high: 'ปล่อยเฉพาะแหลม (สูงกว่าจุดตัด กลาง|แหลม) ใช้ทดสอบทวีตเตอร์'
+};
+const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + ' kHz' : Math.round(f) + ' Hz';
+document.querySelectorAll('#xoSeg button').forEach(b => b.onclick = () => { mix.xo = b.dataset.x; renderXo(); changed(); });
+$('xlo').oninput = () => {
+  mix.xlo = Math.round(logVal($('xlo').value / 1000, 40, 1000));
+  if (mix.xhi < mix.xlo * 2) mix.xhi = Math.min(12000, mix.xlo * 2);
+  renderXo(); changed();
+};
+$('xhi').oninput = () => {
+  mix.xhi = Math.round(logVal($('xhi').value / 1000, 1000, 12000) / 10) * 10;
+  if (mix.xhi < mix.xlo * 2) mix.xlo = Math.max(40, Math.round(mix.xhi / 2));
+  renderXo(); changed();
+};
+function renderXo() {
+  document.querySelectorAll('#xoSeg button').forEach(b => b.classList.toggle('on', b.dataset.x === mix.xo));
+  if (rDrag?.el !== $('xlo')) $('xlo').value = Math.round(logPos(mix.xlo, 40, 1000) * 1000);
+  if (rDrag?.el !== $('xhi')) $('xhi').value = Math.round(logPos(mix.xhi, 1000, 12000) * 1000);
+  $('xloV').textContent = fmtHz(mix.xlo); $('xhiV').textContent = fmtHz(mix.xhi);
+  $('xoNote').textContent = XO_NOTE[mix.xo] || '';
+}
+renders.push(renderXo);
 // fader
 // แถบเฟดเดอร์ -100..100: ครึ่งล่าง = -60..0 dB, ครึ่งบน = 0..+10 dB (กึ่งกลาง = 0 dB พอดี)
 const faderToDb = p => p <= 0 ? Math.round(p * 0.6 * 2) / 2 : Math.round(p * 0.1 * 2) / 2;
@@ -1218,6 +1245,7 @@ $('eqReset').onclick = () => {
     mix.tone = { b: 0, m: 0, t: 0 };
     mix.hpfOn = false;
     mix.peq = [];                    // เริ่มใหม่หมด: ลบจุด PEQ ทั้งหมด
+    mix.xo = 'all';                  // ครอสโอเวอร์กลับเป็นเต็มย่าน
     mix.gl.fill(0); mix.gr.fill(0);
     btn.textContent = 'เลิกทำ'; btn.classList.add('on');
     eqUndoT = setTimeout(() => { eqUndo = null; btn.textContent = 'รีเซ็ต EQ'; btn.classList.remove('on'); }, 10000);
