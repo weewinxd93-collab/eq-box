@@ -34,6 +34,14 @@ label.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--
 .pill.ok{color:var(--ok);border-color:var(--ok)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--bad);border-color:var(--bad)}
 .spacer{flex:1}
 canvas#resp{width:100%;height:240px;display:block;background:var(--panel2);border-radius:8px;touch-action:none}
+.presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px}
+.pslot{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.pslot button{border:0;border-radius:0}
+.pslot .pload{min-width:76px}
+.pslot .pload.has{color:var(--text);font-weight:600}
+.pslot .pload:disabled{color:var(--dim);cursor:default}
+.pslot .psave{border-left:1px solid var(--line);font-size:12px;color:var(--dim)}
+.pslot .psave.arm{background:var(--warn);color:#1b1e24}
 canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);border-radius:8px}
 .legend{font-size:12px;color:var(--dim)} .legend b{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
 /* แถว PEQ: หัว (เลข + ชนิด + ลบ) แล้วตามด้วยตัวปรับ 3 ช่องที่ขึ้นบรรทัดใหม่เองเมื่อจอแคบ ไม่ล้นขอบ */
@@ -135,6 +143,13 @@ header .pill{max-width:46vw}
     <button id="hrBtn" title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
     <span id="hdr">Headroom 0.0 dB</span>
   </h2>
+  <div class="presets" id="presets">
+    <span class="note">ค่าที่บันทึก</span>
+    <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button></div>
+    <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button></div>
+    <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button></div>
+    <span class="note" id="presetNote"></span>
+  </div>
   <canvas id="resp"></canvas>
   <div class="note">แตะสองครั้งบนกราฟเพื่อเพิ่มจุด PEQ ตรงนั้น · ลากจุดเพื่อเปลี่ยนความถี่และเกน · หมุนล้อเมาส์บนจุดเพื่อเปลี่ยน Q</div>
 </section>
@@ -478,6 +493,7 @@ async function afterConnect() {
   if (link.kind === 'ble') await new Promise(r => setTimeout(r, 400));   // รอกล่องแจ้ง MTU
   await getCeil();
   await request('!spec on', '@ok spec');
+  presetRefresh();
   sendNow(); pollStatus();
 }
 // ---- BLE ----
@@ -565,6 +581,7 @@ async function disconnectBox(msg) {
   $('connBtn').textContent = 'เชื่อมต่อกล่อง';
   if (hasBle() && 'serial' in navigator) $('connCom').classList.remove('hide');
   if (mode === 'box') { setLink(false, msg || 'ยังไม่ได้เชื่อมต่อกล่อง'); $('stSrc').textContent = 'ไม่ได้เชื่อมต่อ'; $('stSrc').className = 'pill'; }
+  presetRefresh();
 }
 $('connBtn').onclick = () => link.port ? disconnectBox() : connectBox(false);
 $('connCom').onclick = () => connectBox(true);
@@ -1081,6 +1098,50 @@ $('resetAll').onclick = () => {
 
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
+// ---------- ค่าที่บันทึก 3 ช่อง ----------
+// ต่อกล่องอยู่: เก็บในกล่อง (ใช้ร่วมกันทุกเครื่อง)  ไม่ได้ต่อ: เก็บในเครื่องนี้
+// เรียกใช้แล้ว Main/Mute คงเดิม (กันเสียงดังขึ้นทันที)
+let presetHas = [false, false, false];
+const presetNote = t => { $('presetNote').textContent = t || ''; };
+function renderPresets() {
+  document.querySelectorAll('.pslot .pload').forEach((b, i) => {
+    b.disabled = !presetHas[i]; b.classList.toggle('has', presetHas[i]);
+    b.textContent = 'ช่อง ' + (i + 1) + (presetHas[i] ? '' : ' (ว่าง)');
+  });
+}
+async function presetRefresh() {
+  if (link.port) { const r = await request('!plist', '@plist'); if (r) presetHas = r.split(',').map(x => x.trim() === '1'); }
+  else presetHas = [1, 2, 3].map(n => !!store.get('eqpreset' + n));
+  renderPresets();
+}
+document.querySelectorAll('.pslot .psave').forEach(b => b.onclick = async () => {
+  const n = Number(b.dataset.n);
+  if (!b.classList.contains('arm')) {            // กดครั้งแรก: ขอยืนยัน
+    document.querySelectorAll('.psave.arm').forEach(x => { x.classList.remove('arm'); x.textContent = 'บันทึก'; });
+    b.classList.add('arm'); b.textContent = presetHas[n - 1] ? 'ทับช่องนี้?' : 'ยืนยัน?';
+    clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = 'บันทึก'; }, 3000);
+    return;
+  }
+  clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'บันทึก';
+  let ok = false;
+  if (link.port) {
+    ok = (await request('!mix ' + JSON.stringify(mix), '@ok mix')) !== null && (await request('!psave ' + n, '@ok psave')) !== null;
+  } else { store.set('eqpreset' + n, JSON.stringify(mix)); ok = !!store.get('eqpreset' + n); }
+  presetNote(ok ? 'บันทึกลงช่อง ' + n + ' แล้ว' + (link.port ? ' (ในกล่อง)' : ' (ในเครื่องนี้)') : 'บันทึกไม่สำเร็จ');
+  await presetRefresh();
+});
+document.querySelectorAll('.pslot .pload').forEach(b => b.onclick = async () => {
+  const n = Number(b.dataset.n);
+  let m = null;
+  if (link.port) { const r = await request('!pload ' + n, '@mix'); if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} } }
+  else { try { const s = store.get('eqpreset' + n); if (s) m = EQ.sanitize(JSON.parse(s)); } catch (e) {} }
+  if (!m) { presetNote('ช่อง ' + n + ' ว่างหรือโหลดไม่ได้'); return; }
+  m.fader = mix.fader; m.mute = mix.mute;        // Main ไม่เปลี่ยน
+  mix = m; $('peqList').innerHTML = ''; renderAll();
+  changed(!link.port ? true : false);            // ต่อกล่องอยู่: กล่องใช้ค่าแล้ว ไม่ต้องส่งซ้ำ
+  presetNote('เรียกใช้ช่อง ' + n + ' แล้ว (Main ไม่เปลี่ยน)');
+});
+
 // รีเซ็ตเฉพาะส่วนที่เปลี่ยนรูปเส้น EQ  กดซ้ำภายใน 10 วินาที = เลิกทำ
 let eqUndo = null, eqUndoT = 0;
 $('eqReset').onclick = () => {
@@ -1092,7 +1153,7 @@ $('eqReset').onclick = () => {
     eqUndo = JSON.parse(JSON.stringify(mix));
     mix.tone = { b: 0, m: 0, t: 0 };
     mix.hpfOn = false;
-    mix.peq.forEach(p => { p.t = 'pk'; p.g = 0; p.q = 1; });
+    mix.peq = [];                    // เริ่มใหม่หมด: ลบจุด PEQ ทั้งหมด
     mix.gl.fill(0); mix.gr.fill(0);
     btn.textContent = 'เลิกทำ'; btn.classList.add('on');
     eqUndoT = setTimeout(() => { eqUndo = null; btn.textContent = 'รีเซ็ต EQ'; btn.classList.remove('on'); }, 10000);
@@ -1108,6 +1169,7 @@ function renderAll() {
 
 renderAll();
 setSpecMode(specMode);
+presetRefresh();
 setMode('pc');
 autoConnect();
 window.__eq = { get mix() { return mix; }, EQ, setSpectrum };
