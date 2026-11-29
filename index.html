@@ -92,6 +92,14 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .vfader .vf-rail{position:absolute;left:50%;top:9px;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
 .vfader .vf-fill{position:absolute;left:50%;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:var(--acc)}
 .vfader .vf-ceil{position:absolute;left:0;right:0;height:2px;background:var(--bad);opacity:.85;display:none}
+.lvl{display:grid;grid-template-columns:auto 1fr 120px;gap:10px;align-items:center;margin:0 0 10px}
+.lvl .lvn{font-size:12px;color:var(--dim)}
+.lvbar{position:relative;height:16px;border-radius:8px;background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 22%,transparent) 0 70%,color-mix(in srgb,var(--warn) 26%,transparent) 70% 92.5%,color-mix(in srgb,var(--bad) 26%,transparent) 92.5% 100%);overflow:visible}
+.lvfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:8px;background:var(--ok);transition:background .2s}
+.lvpk{position:absolute;top:-2px;bottom:-2px;width:3px;margin-left:-1px;background:var(--text);opacity:0;border-radius:1px}
+.lvt{position:absolute;top:18px;transform:translateX(-50%);font-size:10px;color:var(--dim)}
+.lvl .lvs{font-size:13px;white-space:nowrap;text-align:right}
+@media (max-width:560px){.lvl{grid-template-columns:1fr 92px}.lvl .lvn{display:none}}
 .ceilbox{display:grid;gap:4px;justify-items:stretch;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .ceilbox .cl{font-size:12px;color:var(--dim)}
 .ceilbox .cs{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px}
@@ -159,10 +167,11 @@ header .pill{max-width:46vw}
 <section>
   <h2>สัญญาณเสียง
     <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
-    <span class="seg" id="specModeSeg"><button data-m="shape" class="on">〰 กราฟเส้น</button><button data-m="abs">▮▮ กราฟแท่ง</button></span>
+
     <span class="spacer"></span>
     <span id="specInfo">ยังไม่มีสัญญาณ</span>
   </h2>
+  <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><div class="lvpk" id="lvPk"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
   <canvas id="spec"></canvas>
   <div class="note" id="specNote"></div>
 </section>
@@ -945,10 +954,10 @@ const scv = $('spec'), sctx = scv.getContext('2d');
 const SPEC_TOP = 6, SPEC_BOT = -90;
 // specIn/specOut = ค่าที่วาดอยู่ (ไหลเข้าหาเป้าทุกเฟรม), tgtIn/tgtOut = ค่าล่าสุดจากกล่อง/ตัววิเคราะห์
 let specIn = null, specOut = null, tgtIn = null, tgtOut = null, specLast = 0, specAnim = 0, specT0 = 0;
-let specMode = store.get('specmode') === 'abs' ? 'abs' : 'shape', specOffset = 0;
-let specPk = null, specPkT = 0; const specPkHold = new Array(31).fill(0);   // ขีดค้างค่าสูงสุดของกราฟแท่ง
+let specMode = 'shape', specOffset = 0;   // กราฟเส้นอย่างเดียว ความดังจริงดูที่แถบวัดความดัง
+let lvPk = -99, lvPkT = 0;   // ขีดค้างค่าสูงสุดของแถบวัดความดัง
 const SPEC_NOTE = {
-  shape: 'กราฟเส้น = ดูผล EQ · เส้นเทา = เสียงเข้า · เส้นเขียว = เสียงออก (ปรับระดับรวมให้เท่ากันแล้ว) · เขียวสูงกว่าเทา = EQ ดันขึ้น · ต่ำกว่า = EQ กดลง',
+  shape: 'เส้นเทา = เสียงเข้า · เส้นเขียว = เสียงออก (ปรับระดับรวมให้เท่ากันแล้ว) · เขียวสูงกว่าเทา = EQ ดันขึ้น · ต่ำกว่า = EQ กดลง · ความดังจริงดูที่แถบด้านบน',
   abs: 'กราฟแท่ง = ดูความดังจริงที่ออกลำโพง · แท่งเขียว = ปกติ · เหลือง = ใกล้เต็ม · แดง = ชนเส้น 0 (เสี่ยงแตก) · ขีดเทา = ระดับเสียงที่เข้ามา'
 };
 function setSpecMode(m) {
@@ -986,8 +995,23 @@ function specFrame(now) {
   if (tgtIn && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; }
   specAnim = moving || now - specLast < 2000 ? requestAnimationFrame(specFrame) : 0;
 }
-function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = specPk = null; specOffset = 0; $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
+function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; lvPk = -99; specOffset = 0; $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
+// แถบวัดความดังขาออก: -40..0 dBFS  เขียว = ปลอดภัย · เหลือง (-12..-6 ขึ้นไป) = ใกล้เต็ม · แดง (> -3) = เสี่ยงแตก
+function drawLevel() {
+  const pos = db => Math.max(0, Math.min(100, (db + 40) / 40 * 100));
+  const now = performance.now();
+  if (!specOut) { $('lvFill').style.width = '0'; $('lvPk').style.opacity = 0; $('lvTxt').textContent = '—'; $('lvTxt').style.color = ''; lvPk = -99; return; }
+  const pk = Math.max(...specOut);
+  if (pk >= lvPk) { lvPk = pk; lvPkT = now; } else if (now - lvPkT > 1200) lvPk = Math.max(pk, lvPk - 0.4);   // ค้าง 1.2 วิ แล้วค่อยลด
+  const lvl = lvPk > -3 ? ['เสี่ยงแตก!', '--bad'] : lvPk > -12 ? ['ใกล้เต็ม', '--warn'] : pk > -80 ? ['ปลอดภัย', '--ok'] : ['เงียบ', '--dim'];
+  const col = pk > -3 ? css('--bad') : pk > -12 ? css('--warn') : css('--ok');
+  $('lvFill').style.width = pos(pk) + '%'; $('lvFill').style.background = col;
+  $('lvPk').style.left = pos(lvPk) + '%'; $('lvPk').style.opacity = lvPk > -40 ? 0.8 : 0;
+  $('lvTxt').textContent = lvl[0] + (lvPk > -80 ? ' ' + fmtDb(Math.round(lvPk)) + ' dB' : '');
+  $('lvTxt').style.color = css(lvl[1]);
+}
 function drawSpec() {
+  drawLevel();
   const r = scv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   const g = { w: r.width, h: r.height, padL: 34, padB: 18 };
   if (!g.w) return;
@@ -1015,28 +1039,6 @@ function drawSpec() {
     sctx.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
   };
   sctx.save(); sctx.beginPath(); sctx.rect(g.padL, 6, g.w - g.padL - 6, bottom - 6); sctx.clip();
-  if (specMode === 'abs') {   // กราฟแท่ง: ความดังจริงต่อย่าน + ขีดค้างค่าสูงสุด + ขีดเทา = ระดับขาเข้า
-    const xs = EQ.GEQ_F.map(f => xOf(f, g)), ok = css('--ok'), warn = css('--warn'), bad = css('--bad'), dim = css('--dim');
-    const now = performance.now(), dtp = specPkT ? Math.min(0.1, (now - specPkT) / 1000) : 0; specPkT = now;
-    if (!specPk) specPk = specOut.slice();
-    for (let i = 0; i < EQ.NB; i++) {
-      const v = specOut[i];
-      if (v >= specPk[i]) { specPk[i] = v; specPkHold[i] = now; }
-      else if (now - specPkHold[i] > 600) specPk[i] = Math.max(v, specPk[i] - 15 * dtp);   // ค้าง 0.6 วิ แล้วตกช้า ๆ
-      const l = i ? (xs[i - 1] + xs[i]) / 2 : xs[0] - (xs[1] - xs[0]) / 2, r = i < EQ.NB - 1 ? (xs[i] + xs[i + 1]) / 2 : xs[i] + (xs[i] - xs[i - 1]) / 2;
-      const w = Math.max(2, (r - l) * 0.72), x = (l + r) / 2 - w / 2;
-      const y = yDb(Math.max(SPEC_BOT, Math.min(SPEC_TOP, v)));
-      sctx.fillStyle = v > -1 ? bad : v > -6 ? warn : ok; sctx.globalAlpha = 0.9;
-      sctx.fillRect(x, y, w, bottom - y);
-      sctx.globalAlpha = 1;
-      const yp = yDb(Math.max(SPEC_BOT, Math.min(SPEC_TOP, specPk[i])));
-      sctx.fillStyle = specPk[i] > -1 ? bad : specPk[i] > -6 ? warn : ok; sctx.fillRect(x, yp - 2, w, 2);
-      const yi = yDb(Math.max(SPEC_BOT, Math.min(SPEC_TOP, specIn[i])));
-      sctx.fillStyle = dim; sctx.fillRect(x - 1, yi - 1, w + 2, 2);
-    }
-    sctx.restore();
-    return;
-  }
   const pi = pts(specIn);
   curve(pi); sctx.lineTo(pi[pi.length - 1][0], bottom); sctx.lineTo(pi[0][0], bottom); sctx.closePath();
   sctx.globalAlpha = 0.18; sctx.fillStyle = css('--dim'); sctx.fill(); sctx.globalAlpha = 1;
