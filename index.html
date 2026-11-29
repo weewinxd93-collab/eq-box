@@ -34,6 +34,15 @@ label.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--
 .pill.ok{color:var(--ok);border-color:var(--ok)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--bad);border-color:var(--bad)}
 .spacer{flex:1}
 canvas#resp{width:100%;height:240px;display:block;background:var(--panel2);border-radius:8px;touch-action:none}
+.xo3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
+.xocard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel2);display:grid;gap:8px;min-width:0}
+.xocard.off{opacity:.55}
+.xohead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.xohead b{font-size:15px}
+.xotog{min-width:88px}
+.xocard.off .xotog{background:var(--bad);border-color:var(--bad);color:#fff}
+.xorange{font-size:18px;font-variant-numeric:tabular-nums}
+.xocard label.ctl{grid-template-columns:56px minmax(0,1fr) 64px}
 .presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px}
 .pslot{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .pslot button{border:0;border-radius:0}
@@ -176,12 +185,27 @@ header .pill{max-width:46vw}
 
 
 <div class="grid2">
-<section>
-  <h2>ครอสโอเวอร์ (ทดสอบลำโพง)</h2>
-  <span class="seg" id="xoSeg"><button data-x="all" class="on">ทั้งหมด</button><button data-x="low">เบส</button><button data-x="mid">กลาง</button><button data-x="high">แหลม</button></span>
-  <label class="ctl" style="margin-top:10px">เบส | กลาง <input type="range" id="xlo" min="0" max="1000" step="1"><output id="xloV"></output></label>
-  <label class="ctl" style="margin-top:6px">กลาง | แหลม <input type="range" id="xhi" min="0" max="1000" step="1"><output id="xhiV"></output></label>
-  <div class="note" style="margin-top:6px" id="xoNote"></div>
+<section style="grid-column:1/-1">
+  <h2>ครอสโอเวอร์ (ทดสอบลำโพง) <button id="xoAll">เปิดครบทุกช่อง</button></h2>
+  <div class="xo3">
+    <div class="xocard" data-b="0">
+      <div class="xohead"><b>เบส</b><button class="xotog">เปิด</button></div>
+      <div class="xorange" id="xr0"></div>
+      <label class="ctl">ตัดบน <input type="range" id="xlo" min="0" max="1000" step="1"><output id="xloV"></output></label>
+    </div>
+    <div class="xocard" data-b="1">
+      <div class="xohead"><b>กลาง</b><button class="xotog">เปิด</button></div>
+      <div class="xorange" id="xr1"></div>
+      <label class="ctl">ตัดล่าง <input type="range" id="mlo" min="0" max="1000" step="1"><output id="mloV"></output></label>
+      <label class="ctl">ตัดบน <input type="range" id="mhi" min="0" max="1000" step="1"><output id="mhiV"></output></label>
+    </div>
+    <div class="xocard" data-b="2">
+      <div class="xohead"><b>แหลม</b><button class="xotog">เปิด</button></div>
+      <div class="xorange" id="xr2"></div>
+      <label class="ctl">ตัดล่าง <input type="range" id="xhi" min="0" max="1000" step="1"><output id="xhiV"></output></label>
+    </div>
+  </div>
+  <div class="note" style="margin-top:8px" id="xoNote"></div>
 </section>
 <section>
   <h2>TONE</h2>
@@ -225,7 +249,6 @@ const EQ = (() => {
   const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020;
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
-  const XO = ['all','low','mid','high'];
   const ID = [1,0,0,0,0];
   const f32 = Math.fround;
   const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
@@ -282,7 +305,7 @@ const EQ = (() => {
 
   function defaults() {
     return { tone: { b: 0, m: 0, t: 0 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
-      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xo: 'all', xlo: 250, xhi: 3000 };
+      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000 };
   }
   // ตรวจช่วงทุกฟิลด์ (ตรงกับ sanitize()/parseMix ในเฟิร์มแวร์)
   function sanitize(o) {
@@ -295,9 +318,10 @@ const EQ = (() => {
       trim: num(o.trim, 0, -12, 12), hpfOn: bool(o.hpfOn, d.hpfOn), hpf: num(o.hpf, 80, 20, 400),
       peqOn: bool(o.peqOn, d.peqOn), peq: [], geqOn: bool(o.geqOn, d.geqOn),
       range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: bool(o.autoHr, false),
-      xo: XO.indexOf(o.xo) >= 0 ? o.xo : 'all', xlo: num(o.xlo, 250, 40, 1000), xhi: num(o.xhi, 3000, 1000, 12000)
+      xb: (typeof o.xb === 'number' && isFinite(o.xb)) ? (o.xb & 7) : 7,
+      xlo: num(o.xlo, 250, 30, 1000), xhi: num(o.xhi, 3000, 1000, 16000), mlo: num(o.mlo, 250, 40, 2000), mhi: num(o.mhi, 3000, 500, 16000)
     };
-    if (m.xhi < m.xlo * 2) m.xhi = m.xlo * 2;
+    if (m.mhi < m.mlo * 1.5) m.mhi = m.mlo * 1.5;
     if (Array.isArray(o.peq)) for (const p of o.peq) {
       if (m.peq.length >= PEQ_MAX) break;
       if (!p || TYPES.indexOf(p.t) < 0) continue;
@@ -316,8 +340,6 @@ const EQ = (() => {
     for (let k = 0; k < STAGES; k++) st.push(ID.slice());
     // ช่อง 0 (Low cut เดิม) ว่างไว้ · ครอสโอเวอร์ LR4 (Butterworth Q 0.7071 สองตัวต่อกัน) ตรงกับ eq_dsp.h
     const q7 = f32(0.7071);
-    if (m.xo === 'low' || m.xo === 'mid') { const c = coef(m.xo === 'low' ? 'lp' : 'hp', m.xlo, 0, q7, fs); st[XOVER] = c; st[XOVER + 1] = c.slice(); cen[XOVER] = cen[XOVER + 1] = m.xlo; }
-    if (m.xo === 'mid' || m.xo === 'high') { const k = m.xo === 'mid' ? XOVER + 2 : XOVER, c = coef(m.xo === 'mid' ? 'lp' : 'hp', m.xhi, 0, q7, fs); st[k] = c; st[k + 1] = c.slice(); cen[k] = cen[k + 1] = m.xhi; }
     st[1] = coef('ls', 100, m.tone.b, f32(0.7), fs); cen[1] = 100;
     st[2] = coef('pk', 1000, m.tone.m, f32(0.7), fs); cen[2] = 1000;
     st[3] = coef('hs', 8000, m.tone.t, f32(0.7), fs); cen[3] = 8000;
@@ -328,7 +350,10 @@ const EQ = (() => {
       cen[SHARED + i] = cen[SHARED + NB + i] = GEQ_F[i];
     }
     const peak = peakDb(st, cen, fs), head = (m.autoHr === true && peak > 0) ? -peak : 0;
-    return { st, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head };
+    // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
+    const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
+    const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
+    return { st, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xg, xon: (m.xb & 7) !== 7 };
   }
 
   // ตัวประมวลผลแบบบล็อก 128 เฟรม (ตรงกับ eq::Processor)
@@ -338,6 +363,8 @@ const EQ = (() => {
       this.cur = []; this.tgt = []; this.settled = []; this.ident = []; this.s = [];
       for (let k = 0; k < STAGES; k++) { this.cur.push(ID.slice()); this.tgt.push(ID.slice()); this.settled.push(true); this.ident.push(true); this.s.push([0, 0, 0, 0]); }
       this.preC = this.preT = 1; this.postC = this.postT = 0; this.outC = this.outT = 1;
+      this.xc = [ID.slice(), ID.slice(), ID.slice(), ID.slice()]; this.xs = [new Array(16).fill(0), new Array(16).fill(0)];
+      this.xgC = [1, 1, 1]; this.xgT = [1, 1, 1]; this.xon = false; this.xact = false;
       this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)
     }
     setTargets(T) {
@@ -347,6 +374,11 @@ const EQ = (() => {
         this.tgt[k] = b.slice(); this.ident[k] = isId(b);
       }
       this.preT = T.pre; this.postT = T.post;
+      if (T.xc) {
+        this.xc = T.xc.map(c => c.slice()); this.xgT = T.xg.slice(); this.xon = T.xon;
+        if (this.xon && !this.xact) { this.xact = true; this.xs = [new Array(16).fill(0), new Array(16).fill(0)]; this.xgC = [1, 1, 1]; }
+        if (!this.xon) this.xgT = [1, 1, 1];
+      }
     }
     step(c, t) { const n = c + this.alpha * (t - c); return Math.abs(t - n) < 1e-6 ? t : n; }
     static ramp(L, R, g0, g1) {
@@ -376,6 +408,23 @@ const EQ = (() => {
         else if (k < SHARED + NB) Proc.biquad(c, L, this.s[k], 0);
         else Proc.biquad(c, R, this.s[k], 0);
       }
+      // ครอสโอเวอร์ทดสอบลำโพง: แยก 3 ทางขนาน แล้วรวมเฉพาะช่องที่เปิด (ตรงกับ eq_dsp.h)
+      if (this.xact) {
+        const gC = this.xgC, gN = gC.map((g, i) => this.step(g, this.xgT[i])), xc = this.xc;
+        for (let ch = 0; ch < 2; ch++) {
+          const x = ch ? R : L, s = this.xs[ch];
+          const a = Float32Array.from(x), b = Float32Array.from(x), h = Float32Array.from(x);
+          Proc.biquad(xc[0], a, s, 0); Proc.biquad(xc[0], a, s, 2);
+          Proc.biquad(xc[1], b, s, 4); Proc.biquad(xc[1], b, s, 6); Proc.biquad(xc[2], b, s, 8); Proc.biquad(xc[2], b, s, 10);
+          Proc.biquad(xc[3], h, s, 12); Proc.biquad(xc[3], h, s, 14);
+          for (let i = 0; i < BLOCK; i++) {
+            const t = (i + 1) / BLOCK;
+            x[i] = (gC[0] + (gN[0] - gC[0]) * t) * a[i] + (gC[1] + (gN[1] - gC[1]) * t) * b[i] + (gC[2] + (gN[2] - gC[2]) * t) * h[i];
+          }
+        }
+        this.xgC = gN;
+        if (!this.xon && gN.every(g => g === 1)) this.xact = false;
+      }
       const postN = this.step(this.postC, this.postT), outN = this.step(this.outC, this.outT);
       Proc.ramp(L, R, this.postC * this.outC, postN * outN); this.postC = postN; this.outC = outN;
       // ลิมิตเตอร์ปลายทาง: กดทันทีเมื่อพีกเกินเพดาน ปล่อย ~80 ms
@@ -391,7 +440,21 @@ const EQ = (() => {
       for (let o = 0; o + BLOCK <= L.length; o += BLOCK) this.block(L.subarray(o, o + BLOCK), R.subarray(o, o + BLOCK));
     }
   }
-  return { BLOCK, NB, SHARED, STAGES, PEQ_MAX, GEQ_F, TYPES, coef, respAt, peakDb, defaults, sanitize, buildTargets, Proc, hasGain, isId };
+  // การตอบสนองของครอสโอเวอร์ (dB) ที่ความถี่ f: รวมแบบจำนวนเชิงซ้อนของช่องที่เปิด (เปิดครบ = 0 dB)
+  function xoverDb(T, f, fs) {
+    if (!T.xon) return 0;
+    const w = 2 * Math.PI * f / fs, c1 = Math.cos(w), s1 = -Math.sin(w), c2 = Math.cos(2 * w), s2 = -Math.sin(2 * w);
+    const H = k => {   // biquad ที่ z = e^{jw}: (b0 + b1 z^-1 + b2 z^-2) / (1 + a1 z^-1 + a2 z^-2)
+      const nr = k[0] + k[1] * c1 + k[2] * c2, ni = k[1] * s1 + k[2] * s2, dr = 1 + k[3] * c1 + k[4] * c2, di = k[3] * s1 + k[4] * s2;
+      const d = dr * dr + di * di || 1e-30; return [(nr * dr + ni * di) / d, (ni * dr - nr * di) / d];
+    };
+    const mul = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]];
+    const lo = H(T.xc[0]), mh = H(T.xc[1]), ml = H(T.xc[2]), hi = H(T.xc[3]);
+    const bands = [mul(lo, lo), mul(mul(mh, mh), mul(ml, ml)), mul(hi, hi)];
+    let re = 0, im = 0; bands.forEach((b, i) => { re += T.xg[i] * b[0]; im += T.xg[i] * b[1]; });
+    return 10 * Math.log10(Math.max(re * re + im * im, 1e-12));
+  }
+  return { BLOCK, NB, SHARED, STAGES, PEQ_MAX, GEQ_F, TYPES, coef, respAt, peakDb, defaults, sanitize, buildTargets, Proc, hasGain, isId, xoverDb };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;
 </script>
@@ -789,7 +852,7 @@ function draw() {
   }
   const T = EQ.buildTargets(mix, 44100), N = Math.max(200, Math.round(g.w));
   const L = [], R = [];
-  for (let i = 0; i < N; i++) { const f = logVal(i / (N - 1), 20, 20000), v = EQ.respAt(T.st, f, 44100); L.push(v.l); R.push(v.r); }
+  for (let i = 0; i < N; i++) { const f = logVal(i / (N - 1), 20, 20000), v = EQ.respAt(T.st, f, 44100), x = EQ.xoverDb(T, f, 44100); L.push(v.l + x); R.push(v.r + x); }
   const curve = (arr, col, w) => {
     ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
     arr.forEach((v, i) => { const x = g.padL + i / (N - 1) * (g.w - g.padL - 6), y = yOf(Math.max(-Y_DB - 2, Math.min(Y_DB + 2, v)), g); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
@@ -935,31 +998,41 @@ const renders = [
   bindRange('tm', () => mix.tone.m, v => mix.tone.m = v, v => fmtDb(v) + ' dB'),
   bindRange('tt', () => mix.tone.t, v => mix.tone.t = v, v => fmtDb(v) + ' dB'),
 ];
-// ครอสโอเวอร์ทดสอบลำโพง: เลือกช่วงที่ปล่อยออก + จุดตัด (แถบแบบ log)
-const XO_NOTE = {
-  all: 'ปล่อยเสียงทุกย่านตามปกติ',
-  low: 'ปล่อยเฉพาะเบส (ต่ำกว่าจุดตัด เบส|กลาง) ใช้ทดสอบซับวูฟเฟอร์/วูฟเฟอร์',
-  mid: 'ปล่อยเฉพาะเสียงกลาง (ระหว่างจุดตัดทั้งสอง) ใช้ทดสอบลำโพงเสียงกลาง',
-  high: 'ปล่อยเฉพาะแหลม (สูงกว่าจุดตัด กลาง|แหลม) ใช้ทดสอบทวีตเตอร์'
-};
+// ครอสโอเวอร์ทดสอบลำโพง: 3 ช่อง เปิด/ตัดได้อิสระ + ช่วงความถี่ของแต่ละช่อง (แถบแบบ log)
 const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + ' kHz' : Math.round(f) + ' Hz';
-document.querySelectorAll('#xoSeg button').forEach(b => b.onclick = () => { mix.xo = b.dataset.x; renderXo(); changed(); });
-$('xlo').oninput = () => {
-  mix.xlo = Math.round(logVal($('xlo').value / 1000, 40, 1000));
-  if (mix.xhi < mix.xlo * 2) mix.xhi = Math.min(12000, mix.xlo * 2);
-  renderXo(); changed();
+const XO_SL = {   // id: [ฟิลด์, ต่ำสุด, สูงสุด]
+  xlo: ['xlo', 30, 1000], mlo: ['mlo', 40, 2000], mhi: ['mhi', 500, 16000], xhi: ['xhi', 1000, 16000]
 };
-$('xhi').oninput = () => {
-  mix.xhi = Math.round(logVal($('xhi').value / 1000, 1000, 12000) / 10) * 10;
-  if (mix.xhi < mix.xlo * 2) mix.xlo = Math.max(40, Math.round(mix.xhi / 2));
-  renderXo(); changed();
-};
+Object.entries(XO_SL).forEach(([id, [k, lo, hi]]) => {
+  $(id).oninput = () => {
+    let v = logVal($(id).value / 1000, lo, hi); v = v >= 1000 ? Math.round(v / 10) * 10 : Math.round(v);
+    mix[k] = v;
+    if (k === 'mlo' && mix.mhi < mix.mlo * 1.5) mix.mhi = Math.min(16000, Math.round(mix.mlo * 1.5));
+    if (k === 'mhi' && mix.mhi < mix.mlo * 1.5) mix.mlo = Math.max(40, Math.round(mix.mhi / 1.5));
+    renderXo(); changed();
+  };
+});
+document.querySelectorAll('.xocard').forEach(card => {
+  card.querySelector('.xotog').onclick = () => { mix.xb = (mix.xb ^ (1 << Number(card.dataset.b))) & 7; renderXo(); changed(); };
+});
+$('xoAll').onclick = () => { mix.xb = 7; renderXo(); changed(); };
 function renderXo() {
-  document.querySelectorAll('#xoSeg button').forEach(b => b.classList.toggle('on', b.dataset.x === mix.xo));
-  if (rDrag?.el !== $('xlo')) $('xlo').value = Math.round(logPos(mix.xlo, 40, 1000) * 1000);
-  if (rDrag?.el !== $('xhi')) $('xhi').value = Math.round(logPos(mix.xhi, 1000, 12000) * 1000);
-  $('xloV').textContent = fmtHz(mix.xlo); $('xhiV').textContent = fmtHz(mix.xhi);
-  $('xoNote').textContent = XO_NOTE[mix.xo] || '';
+  const xb = mix.xb & 7;
+  document.querySelectorAll('.xocard').forEach(card => {
+    const on = (xb >> Number(card.dataset.b)) & 1, t = card.querySelector('.xotog');
+    card.classList.toggle('off', !on); t.classList.toggle('on', !!on); t.textContent = on ? 'เปิด' : 'ตัดเสียง';
+  });
+  Object.entries(XO_SL).forEach(([id, [k, lo, hi]]) => {
+    if (rDrag?.el !== $(id)) $(id).value = Math.round(logPos(mix[k], lo, hi) * 1000);
+    $(id + 'V').textContent = fmtHz(mix[k]);
+  });
+  $('xr0').textContent = '20 Hz – ' + fmtHz(mix.xlo);
+  $('xr1').textContent = fmtHz(mix.mlo) + ' – ' + fmtHz(mix.mhi);
+  $('xr2').textContent = fmtHz(mix.xhi) + ' – 20 kHz';
+  $('xoAll').disabled = xb === 7;
+  const names = ['เบส', 'กลาง', 'แหลม'].filter((_, i) => (xb >> i) & 1);
+  $('xoNote').textContent = xb === 7 ? 'เปิดครบทุกช่อง: เสียงผ่านตรง ไม่ถูกครอสโอเวอร์แตะ'
+    : xb === 0 ? 'ตัดทุกช่อง: เงียบ' : 'กำลังฟังเฉพาะ: ' + names.join(' + ') + ' (กดปุ่มในการ์ดเพื่อเปิด/ตัดแต่ละช่อง)';
 }
 renders.push(renderXo);
 // fader
@@ -1245,7 +1318,7 @@ $('eqReset').onclick = () => {
     mix.tone = { b: 0, m: 0, t: 0 };
     mix.hpfOn = false;
     mix.peq = [];                    // เริ่มใหม่หมด: ลบจุด PEQ ทั้งหมด
-    mix.xo = 'all';                  // ครอสโอเวอร์กลับเป็นเต็มย่าน
+    mix.xb = 7;                      // ครอสโอเวอร์กลับเป็นเปิดครบ
     mix.gl.fill(0); mix.gr.fill(0);
     btn.textContent = 'เลิกทำ'; btn.classList.add('on');
     eqUndoT = setTimeout(() => { eqUndo = null; btn.textContent = 'รีเซ็ต EQ'; btn.classList.remove('on'); }, 10000);
