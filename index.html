@@ -1223,9 +1223,11 @@ $('peqOn').onclick = () => { mix.peqOn = !mix.peqOn; renderPeq(); changed(); };
 function addPeq(f, g) {
   if (mix.peq.length >= EQ.PEQ_MAX) return false;
   if (!mix.peqOn) mix.peqOn = true;
-  if (f === undefined) { const used = mix.peq.map(p => p.f), cand = [1000, 250, 4000, 100, 2000, 500, 8000, 60]; f = cand.find(c => used.indexOf(c) < 0) || 1000; }
+  // จุดแรก = เบส, ถัดไป = กลาง, แหลม แล้วค่อยเติมช่องว่างระหว่างกลาง
+  if (f === undefined) { const used = mix.peq.map(p => p.f), cand = [100, 1000, 8000, 250, 3000, 60, 500, 12000]; f = cand.find(c => used.indexOf(c) < 0) || 1000; }
   mix.peq.push({ t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(15, Math.max(-15, g)) * 2) / 2, q: 1 });
-  renderPeq(); changed();
+  mix.peq.sort((a, b) => a.f - b.f);   // เรียงหมายเลขจากเบส → กลาง → แหลม
+  $('peqList').innerHTML = ''; renderPeq(); changed();
   return true;
 }
 $('peqAdd').onclick = () => addPeq();
