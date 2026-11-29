@@ -159,7 +159,7 @@ header .pill{max-width:46vw}
 <section>
   <h2>สัญญาณเสียง
     <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
-    <span class="seg" id="specModeSeg"><button data-m="shape" class="on">เทียบรูปทรง</button><button data-m="abs">ระดับจริง</button></span>
+    <span class="seg" id="specModeSeg"><button data-m="shape" class="on">〰 กราฟเส้น</button><button data-m="abs">▮▮ กราฟแท่ง</button></span>
     <span class="spacer"></span>
     <span id="specInfo">ยังไม่มีสัญญาณ</span>
   </h2>
@@ -946,9 +946,10 @@ const SPEC_TOP = 6, SPEC_BOT = -90;
 // specIn/specOut = ค่าที่วาดอยู่ (ไหลเข้าหาเป้าทุกเฟรม), tgtIn/tgtOut = ค่าล่าสุดจากกล่อง/ตัววิเคราะห์
 let specIn = null, specOut = null, tgtIn = null, tgtOut = null, specLast = 0, specAnim = 0, specT0 = 0;
 let specMode = store.get('specmode') === 'abs' ? 'abs' : 'shape', specOffset = 0;
+let specPk = null, specPkT = 0; const specPkHold = new Array(31).fill(0);   // ขีดค้างค่าสูงสุดของกราฟแท่ง
 const SPEC_NOTE = {
-  shape: 'เทียบรูปทรง: ยกเส้นเขียวให้ระดับรวมเท่าเส้นเทา · เขียวสูงกว่าเทา = EQ ดันขึ้น · ต่ำกว่า = EQ กดลง',
-  abs: 'ระดับจริง (dBFS: 0 = ดังสุดก่อนเสียงแตก) · เส้นเทา = เสียงที่เข้ามา · เส้นเขียว = เสียงที่ออกหูฟังหลังผ่าน EQ และระดับเสียง'
+  shape: 'กราฟเส้น = ดูผล EQ · เส้นเทา = เสียงเข้า · เส้นเขียว = เสียงออก (ปรับระดับรวมให้เท่ากันแล้ว) · เขียวสูงกว่าเทา = EQ ดันขึ้น · ต่ำกว่า = EQ กดลง',
+  abs: 'กราฟแท่ง = ดูความดังจริงที่ออกลำโพง · แท่งเขียว = ปกติ · เหลือง = ใกล้เต็ม · แดง = ชนเส้น 0 (เสี่ยงแตก) · ขีดเทา = ระดับเสียงที่เข้ามา'
 };
 function setSpecMode(m) {
   specMode = m; store.set('specmode', m);
@@ -985,7 +986,7 @@ function specFrame(now) {
   if (tgtIn && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; }
   specAnim = moving || now - specLast < 2000 ? requestAnimationFrame(specFrame) : 0;
 }
-function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; specOffset = 0; $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
+function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = specPk = null; specOffset = 0; $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
 function drawSpec() {
   const r = scv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   const g = { w: r.width, h: r.height, padL: 34, padB: 18 };
@@ -1014,6 +1015,28 @@ function drawSpec() {
     sctx.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
   };
   sctx.save(); sctx.beginPath(); sctx.rect(g.padL, 6, g.w - g.padL - 6, bottom - 6); sctx.clip();
+  if (specMode === 'abs') {   // กราฟแท่ง: ความดังจริงต่อย่าน + ขีดค้างค่าสูงสุด + ขีดเทา = ระดับขาเข้า
+    const xs = EQ.GEQ_F.map(f => xOf(f, g)), ok = css('--ok'), warn = css('--warn'), bad = css('--bad'), dim = css('--dim');
+    const now = performance.now(), dtp = specPkT ? Math.min(0.1, (now - specPkT) / 1000) : 0; specPkT = now;
+    if (!specPk) specPk = specOut.slice();
+    for (let i = 0; i < EQ.NB; i++) {
+      const v = specOut[i];
+      if (v >= specPk[i]) { specPk[i] = v; specPkHold[i] = now; }
+      else if (now - specPkHold[i] > 600) specPk[i] = Math.max(v, specPk[i] - 15 * dtp);   // ค้าง 0.6 วิ แล้วตกช้า ๆ
+      const l = i ? (xs[i - 1] + xs[i]) / 2 : xs[0] - (xs[1] - xs[0]) / 2, r = i < EQ.NB - 1 ? (xs[i] + xs[i + 1]) / 2 : xs[i] + (xs[i] - xs[i - 1]) / 2;
+      const w = Math.max(2, (r - l) * 0.72), x = (l + r) / 2 - w / 2;
+      const y = yDb(Math.max(SPEC_BOT, Math.min(SPEC_TOP, v)));
+      sctx.fillStyle = v > -1 ? bad : v > -6 ? warn : ok; sctx.globalAlpha = 0.9;
+      sctx.fillRect(x, y, w, bottom - y);
+      sctx.globalAlpha = 1;
+      const yp = yDb(Math.max(SPEC_BOT, Math.min(SPEC_TOP, specPk[i])));
+      sctx.fillStyle = specPk[i] > -1 ? bad : specPk[i] > -6 ? warn : ok; sctx.fillRect(x, yp - 2, w, 2);
+      const yi = yDb(Math.max(SPEC_BOT, Math.min(SPEC_TOP, specIn[i])));
+      sctx.fillStyle = dim; sctx.fillRect(x - 1, yi - 1, w + 2, 2);
+    }
+    sctx.restore();
+    return;
+  }
   const pi = pts(specIn);
   curve(pi); sctx.lineTo(pi[pi.length - 1][0], bottom); sctx.lineTo(pi[0][0], bottom); sctx.closePath();
   sctx.globalAlpha = 0.18; sctx.fillStyle = css('--dim'); sctx.fill(); sctx.globalAlpha = 1;
