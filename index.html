@@ -417,6 +417,9 @@ const EQ = (() => {
       this.xc = [ID.slice(), ID.slice(), ID.slice(), ID.slice()]; this.xs = [new Array(16).fill(0), new Array(16).fill(0)];
       this.xgC = [1, 1, 1]; this.xgT = [1, 1, 1]; this.xon = false; this.xact = false;
       this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)
+      // ลิมิตเตอร์มองล่วงหน้า 64 ตัวอย่าง (ตรงกับ kLook ใน eq_dsp.h)
+      this.LOOK = 64; this.HOLD = 768; this.lneed = new Float32Array(768).fill(1); this.hi = 0; this.lenv = new Float32Array(64).fill(1);
+      this.ldl = new Float32Array(64); this.ldr = new Float32Array(64); this.wmin = 1; this.li = 0;
     }
     setTargets(T) {
       for (let k = 0; k < STAGES; k++) {
@@ -479,12 +482,24 @@ const EQ = (() => {
       const postN = this.step(this.postC, this.postT), outN = this.step(this.outC, this.outT);
       Proc.ramp(L, R, this.postC * this.outC, postN * outN); this.postC = postN; this.outC = outN;
       // ลิมิตเตอร์ปลายทาง: กดทันทีเมื่อพีกเกินเพดาน ปล่อย ~80 ms
-      const thr = this.limit * 0.97, rel = this.lrel; let g = this.lgain, gmin = 1;
+      // แบบมองล่วงหน้า: หน่วง LOOK-1 ตัวอย่าง ไล่เกนลงเป็นเส้นตรงแทนการกระชาก (ตรงกับ eq_dsp.h)
+      const thr = f32(this.limit * 0.97), rel = this.lrel, K = this.LOOK, nd_ = this.lneed, ev = this.lenv, dl = this.ldl, dr = this.ldr;
+      let g = this.lgain, gmin = 1, sum = 0, wmin = this.wmin, li = this.li, hi = this.hi; const H = this.HOLD;
+      for (let k = 0; k < K; k++) sum = f32(sum + ev[k]);
       for (let i = 0; i < BLOCK; i++) {
-        const pk = Math.max(Math.abs(L[i]), Math.abs(R[i])), need = pk > thr ? thr / pk : 1;
-        if (need < g) g = need; else g += (1 - g) * rel;
-        L[i] *= g; R[i] *= g; if (g < gmin) gmin = g;
+        const pk = Math.max(Math.abs(L[i]), Math.abs(R[i])), nd = pk > thr ? f32(thr / pk) : 1;
+        const old = nd_[hi]; nd_[hi] = nd; hi = hi + 1 < H ? hi + 1 : 0;
+        if (nd <= wmin) wmin = nd;
+        else if (old <= wmin) { let m = 1; for (let k = 0; k < H; k++) if (nd_[k] < m) m = nd_[k]; wmin = m; }
+        sum = f32(sum + wmin - ev[li]); ev[li] = wmin;
+        const avg = f32(sum / K), r = f32(g + (1 - g) * rel);
+        g = avg < r ? avg : r;
+        const ri = li + 1 < K ? li + 1 : 0, yl = dl[ri], yr = dr[ri];
+        dl[li] = L[i]; dr[li] = R[i];
+        L[i] = yl * g; R[i] = yr * g; li = ri;
+        if (g < gmin) gmin = g;
       }
+      this.wmin = wmin; this.li = li; this.hi = hi;
       this.lgain = g > 0.99999 ? 1 : g; if (gmin < this.lgrMin) this.lgrMin = gmin;
     }
     process(L, R) {   // ความยาวใด ๆ ที่เป็นพหุคูณของ 128
