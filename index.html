@@ -171,7 +171,7 @@ header .pill{max-width:46vw}
     <span class="spacer"></span>
     <span id="specInfo">ยังไม่มีสัญญาณ</span>
   </h2>
-  <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><div class="lvpk" id="lvPk"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
+  <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
   <canvas id="spec"></canvas>
   <div class="note" id="specNote"></div>
 </section>
@@ -1000,13 +1000,13 @@ function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; lvPk = -99;
 function drawLevel() {
   const pos = db => Math.max(0, Math.min(100, (db + 40) / 40 * 100));
   const now = performance.now();
-  if (!specOut) { $('lvFill').style.width = '0'; $('lvPk').style.opacity = 0; $('lvTxt').textContent = '—'; $('lvTxt').style.color = ''; lvPk = -99; return; }
+  if (!specOut) { $('lvFill').style.width = '0'; $('lvTxt').textContent = '—'; $('lvTxt').style.color = ''; lvPk = -99; return; }
   const pk = Math.max(...specOut);
   if (pk >= lvPk) { lvPk = pk; lvPkT = now; } else if (now - lvPkT > 1200) lvPk = Math.max(pk, lvPk - 0.4);   // ค้าง 1.2 วิ แล้วค่อยลด
   const lvl = lvPk > -3 ? ['เสี่ยงแตก!', '--bad'] : lvPk > -12 ? ['ใกล้เต็ม', '--warn'] : pk > -80 ? ['ปลอดภัย', '--ok'] : ['เงียบ', '--dim'];
   const col = pk > -3 ? css('--bad') : pk > -12 ? css('--warn') : css('--ok');
   $('lvFill').style.width = pos(pk) + '%'; $('lvFill').style.background = col;
-  $('lvPk').style.left = pos(lvPk) + '%'; $('lvPk').style.opacity = lvPk > -40 ? 0.8 : 0;
+
   $('lvTxt').textContent = lvl[0] + (lvPk > -80 ? ' ' + fmtDb(Math.round(lvPk)) + ' dB' : '');
   $('lvTxt').style.color = css(lvl[1]);
 }
