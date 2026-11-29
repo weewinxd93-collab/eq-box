@@ -42,6 +42,9 @@ canvas#resp{width:100%;height:240px;display:block;background:var(--panel2);borde
 .pslot .pload:disabled{color:var(--dim);cursor:default}
 .pslot .psave{border-left:1px solid var(--line);font-size:12px;color:var(--dim)}
 .pslot .psave.arm{background:var(--warn);color:#1b1e24}
+.pslot .pdel{border-left:1px solid var(--line);font-size:12px;color:var(--dim)}
+.pslot .pdel:disabled{opacity:.35;cursor:default}
+.pslot .pdel.arm{background:var(--bad);color:#fff}
 canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);border-radius:8px}
 .legend{font-size:12px;color:var(--dim)} .legend b{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
 /* แถว PEQ: หัว (เลข + ชนิด + ลบ) แล้วตามด้วยตัวปรับ 3 ช่องที่ขึ้นบรรทัดใหม่เองเมื่อจอแคบ ไม่ล้นขอบ */
@@ -158,9 +161,9 @@ header .pill{max-width:46vw}
   </h2>
   <div class="presets" id="presets">
     <span class="note">ค่าที่บันทึก</span>
-    <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button></div>
-    <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button></div>
-    <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button></div>
+    <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
+    <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
+    <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
     <span class="note" id="presetNote"></span>
   </div>
   <canvas id="resp"></canvas>
@@ -1152,7 +1155,24 @@ function renderPresets() {
     b.disabled = !presetHas[i]; b.classList.toggle('has', presetHas[i]);
     b.textContent = 'ช่อง ' + (i + 1) + (presetHas[i] ? '' : ' (ว่าง)');
   });
+  document.querySelectorAll('.pslot .pdel').forEach((b, i) => { if (!b.classList.contains('arm')) b.disabled = !presetHas[i]; });
 }
+// ลบช่อง: กดครั้งแรกขอยืนยัน กดซ้ำภายใน 3 วินาทีจึงลบ
+document.querySelectorAll('.pslot .pdel').forEach(b => b.onclick = async () => {
+  const n = Number(b.dataset.n);
+  if (!b.classList.contains('arm')) {
+    document.querySelectorAll('.pdel.arm,.psave.arm').forEach(x => { x.classList.remove('arm'); x.textContent = x.classList.contains('pdel') ? 'ลบ' : 'บันทึก'; });
+    b.classList.add('arm'); b.textContent = 'ลบจริง?';
+    clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = 'ลบ'; renderPresets(); }, 3000);
+    return;
+  }
+  clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'ลบ';
+  let ok = false;
+  if (link.port) ok = (await request('!pdel ' + n, '@ok pdel')) !== null;
+  else { try { localStorage.removeItem('eqpreset' + n); } catch (e) {} ok = !store.get('eqpreset' + n); }
+  presetNote(ok ? 'ลบช่อง ' + n + ' แล้ว' : 'ลบไม่สำเร็จ (ถ้าต่อกล่องอยู่ ต้องอัปโหลดเฟิร์มแวร์ใหม่ก่อน)');
+  await presetRefresh();
+});
 async function presetRefresh() {
   if (link.port) { const r = await request('!plist', '@plist'); if (r) presetHas = r.split(',').map(x => x.trim() === '1'); }
   else presetHas = [1, 2, 3].map(n => !!store.get('eqpreset' + n));
