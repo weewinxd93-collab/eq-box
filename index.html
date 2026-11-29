@@ -1282,11 +1282,23 @@ document.querySelectorAll('#rangeSeg button').forEach(b => b.onclick = () => {
 });
 $('geqFlat').onclick = () => { mix.gl.fill(0); mix.gr.fill(0); renderGeq(); changed(); };
 $('resetAll').onclick = () => {
-  if (!confirm('รีเซ็ตค่าทั้งหมดเป็นค่าเริ่มต้น? (Main จะไม่ถูกดันขึ้น)')) return;
-  const keepFader = Math.min(mix.fader, 0);   // ห้ามรีเซ็ตแล้วเสียงดังขึ้น
-  mix = EQ.defaults(); mix.fader = keepFader;
+  if (!confirm('รีเซ็ตทุกอย่างเป็นค่าเริ่มต้น?\n(Main จะค่อยๆ เลื่อนไปที่ 0 dB ภายใน 1.5 วินาที ไม่กระโดดดังทันที)')) return;
+  clearInterval(resetRampT);
+  // เริ่มจากระดับที่ได้ยินอยู่ตอนนี้ (ถ้า Mute อยู่ = เงียบ) แล้วค่อยๆ เพิ่มขึ้น กันลำโพงเสียหาย
+  const start = mix.mute ? -60 : Math.min(mix.fader, 0);
+  mix = EQ.defaults(); mix.fader = start;
   $('peqList').innerHTML = ''; renderAll(); changed();
+  if (start >= 0) return;
+  const t0 = performance.now(), T = 1500;
+  resetRampT = setInterval(() => {
+    if (fDrag) { clearInterval(resetRampT); return; }          // ผู้ใช้จับ Main เอง: หยุดเลื่อน
+    const k = Math.min(1, (performance.now() - t0) / T);
+    mix.fader = Math.round(start * (1 - k) * 10) / 10;
+    renderAll(); changed();
+    if (k >= 1) clearInterval(resetRampT);
+  }, 100);
 };
+let resetRampT = 0;
 
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
