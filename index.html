@@ -110,16 +110,6 @@ header .pill{max-width:46vw}
 </header>
 
 <main>
-<section>
-  <h2>สัญญาณเสียง
-    <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
-    <span class="seg" id="specModeSeg"><button data-m="shape" class="on">เทียบรูปทรง</button><button data-m="abs">ระดับจริง</button></span>
-    <span class="spacer"></span>
-    <span id="specInfo">ยังไม่มีสัญญาณ</span>
-  </h2>
-  <canvas id="spec"></canvas>
-  <div class="note" id="specNote"></div>
-</section>
 <section id="pcPanel">
   <h2>เสียงทดสอบ (เล่นในเบราว์เซอร์ ผ่าน EQ ชุดเดียวกับเฟิร์มแวร์)</h2>
   <div class="row">
@@ -142,6 +132,16 @@ header .pill{max-width:46vw}
   <p class="note" style="margin:10px 0 0">วิธีเชื่อมต่อ: กด "เชื่อมต่อกล่อง" ด้านบน แล้วเลือก "EQ-Box" ในรายการ (ต่อแบบ BLE ไม่ต้องจับคู่ก่อน)
     · Android ใช้ Chrome · iPhone ใช้แอป Bluefy (Safari ต่อบลูทูธไม่ได้) · คอมใช้ Chrome หรือ Edge
     · ปุ่ม "พอร์ต COM" ใช้ต่อผ่าน Bluetooth Serial หรือสาย USB แทน</p>
+</section>
+<section>
+  <h2>สัญญาณเสียง
+    <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
+    <span class="seg" id="specModeSeg"><button data-m="shape" class="on">เทียบรูปทรง</button><button data-m="abs">ระดับจริง</button></span>
+    <span class="spacer"></span>
+    <span id="specInfo">ยังไม่มีสัญญาณ</span>
+  </h2>
+  <canvas id="spec"></canvas>
+  <div class="note" id="specNote"></div>
 </section>
 
 <section>
