@@ -122,11 +122,12 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .stereo label.balctl output{white-space:nowrap}
 #monoBtn.on{background:var(--acc);color:#fff;font-weight:700}
 .lockBtn{font-size:12px;padding:4px 10px;margin-left:6px;font-weight:700}
-.lockBtn.lk,#lockAll.lk{background:var(--warn);color:#1b1e24}
-.lockBtn.un,#lockAll.un{background:var(--ok);color:#fff}
+.lockBtn.lk,#lockAll.lk{background:var(--bad);color:#fff;border-color:var(--bad)}
+.lockBtn.un,#lockAll.un{background:var(--ok);color:#fff;border-color:var(--ok)}
 #lockAll{font-weight:700}
 section.locked [inert]{opacity:.42;filter:grayscale(.5)}
-section.locked{outline:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);outline-offset:-1px}
+section:has(> h2 > .lockBtn){outline:2px solid var(--ok);outline-offset:-2px}   /* ปรับได้ = กรอบเขียวทึบ */
+section.locked, section.locked:has(> h2 > .lockBtn){outline:2px solid var(--bad);outline-offset:-2px}   /* ล็อกอยู่ = กรอบแดงทึบ */
 .ceilbox{display:grid;gap:4px;justify-items:stretch;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .ceilbox .cl{font-size:12px;color:var(--dim)}
 .ceilbox .cs{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px}
@@ -1685,7 +1686,7 @@ function renderLockAll() {
   const all = lockSecs.every(s => s.classList.contains('locked'));
   b.textContent = all ? '🔓 ปลดล็อกทั้งหมด' : '🔒 ล็อกทั้งหมด';
   b.title = all ? 'ปลดล็อกทุกส่วนให้ปรับได้ (ระวังมือไปโดน)' : 'ล็อกทุกส่วนที่ปรับเสียงได้ กันมือไปโดน (Mute ยังกดได้เสมอ)';
-  b.classList.toggle('lk', all); b.classList.toggle('un', !all);   // เหลือง = ล็อกครบ · เขียว = มีส่วนที่ปรับได้อยู่
+  b.classList.toggle('lk', all); b.classList.toggle('un', !all);   // แดง = ล็อกครบ · เขียว = มีส่วนที่ปรับได้อยู่
 }
 lockSecs.forEach(sec => {
   const b = document.createElement('button'); b.className = 'lockBtn'; b.type = 'button';
