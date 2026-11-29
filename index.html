@@ -52,6 +52,7 @@ canvas#resp{width:100%;height:240px;display:block;background:var(--panel2);borde
 .pslot .pload.has{color:var(--text);font-weight:600}
 .pslot .pload:disabled{color:var(--dim);cursor:default}
 .pslot .psave{border-left:1px solid var(--line);font-size:13px;color:var(--text);font-weight:700}
+#resetAll.arm{background:var(--warn);color:#1b1e24;font-weight:700}
 .pslot .psave.arm{background:var(--warn);color:#1b1e24}
 .pslot .pdel{border-left:1px solid var(--line);font-size:13px;color:var(--bad);font-weight:700}
 .pslot .pdel:disabled{color:var(--dim);font-weight:400;opacity:.35;cursor:default}
@@ -1404,26 +1405,39 @@ function rampFader(from, to, T = 1500) {
     if (k >= 1) clearInterval(resetRampT);
   }, 100);
 }
-// รีเซ็ตทั้งหมด  กดซ้ำภายใน 10 วินาที = ย้อนกลับเป็นค่าก่อนรีเซ็ต
-let allUndo = null, allUndoT = 0;
-const allBtnIdle = () => { allUndo = null; $('resetAll').textContent = 'รีเซ็ตทั้งหมด'; $('resetAll').classList.remove('on'); };
+// รีเซ็ตทั้งหมด: กดครั้งแรก = ขอยืนยันบนปุ่ม (ไม่ใช้หน้าต่าง confirm เพราะบางแอป เช่น Bluefy ไม่แสดง)
+// กดซ้ำภายใน 4 วินาที = รีเซ็ตทุกอย่าง รวมเพดาน Main · หลังรีเซ็ต กดอีกครั้งภายใน 10 วินาที = ย้อนกลับ
+let allUndo = null, allUndoT = 0, allArm = false;
+const allBtnIdle = () => { allUndo = null; allArm = false; $('resetAll').textContent = 'รีเซ็ตทั้งหมด'; $('resetAll').classList.remove('on', 'arm'); };
+function setCeilTo(db) {   // ตั้งเพดานในกล่อง (เพิ่มเพดานไม่ทำให้เสียงดังขึ้น · ลดเพดาน = Main ลดตาม)
+  if (!link.port) return;
+  ceilDb = db; showCeil(); request('!ceil ' + db, '@ceil');
+}
 $('resetAll').onclick = () => {
   const btn = $('resetAll'), heard = mix.mute ? -60 : mix.fader;   // ระดับที่ได้ยินอยู่ตอนนี้
-  if (allUndo) {
-    const back = allUndo; clearTimeout(allUndoT); allBtnIdle();
+  clearTimeout(allUndoT);
+  if (allUndo) {                                   // ย้อนกลับ
+    const back = allUndo.mix, ceilBack = allUndo.ceil; allBtnIdle();
     const target = back.fader; back.fader = heard;
     mix = EQ.sanitize(back); $('peqList').innerHTML = '';
+    if (ceilBack !== null) setCeilTo(ceilBack);
     rampFader(mix.mute ? target : Math.min(heard, target), target);
     return;
   }
-  if (!confirm('รีเซ็ตทุกอย่างเป็นค่าเริ่มต้น?\n(Main จะค่อยๆ เลื่อนไปที่ 0 dB ภายใน 1.5 วินาที · กดปุ่มเดิมอีกครั้งภายใน 10 วินาทีเพื่อย้อนกลับ)')) return;
-  allUndo = JSON.parse(JSON.stringify(mix));
+  if (!allArm) {                                   // กดครั้งแรก: ขอยืนยัน
+    allArm = true; btn.textContent = 'กดอีกครั้งเพื่อยืนยัน'; btn.classList.add('arm');
+    allUndoT = setTimeout(allBtnIdle, 4000);
+    return;
+  }
+  // ยืนยันแล้ว: รีเซ็ตทุกอย่างเป็นค่าเริ่มต้น
+  allArm = false; btn.classList.remove('arm');
+  allUndo = { mix: JSON.parse(JSON.stringify(mix)), ceil: link.port ? ceilDb : null };
   mix = EQ.defaults(); $('peqList').innerHTML = '';
-  rampFader(Math.min(heard, 0), 0);
-  btn.textContent = '↶ ย้อนกลับ (10 วิ)'; btn.classList.add('on');
-  clearTimeout(allUndoT); allUndoT = setTimeout(allBtnIdle, 10000);
+  setCeilTo(0);                                    // เพดาน Main กลับเป็น 0 dB
+  rampFader(Math.min(heard, 0), 0);                // Main ค่อย ๆ ไป 0 dB (ไม่กระโดดดัง)
+  btn.textContent = '✓ รีเซ็ตแล้ว · ↶ ย้อนกลับ (10 วิ)'; btn.classList.add('on');
+  allUndoT = setTimeout(allBtnIdle, 10000);
 };
-
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
 // ---------- ค่าที่บันทึก 3 ช่อง ----------
