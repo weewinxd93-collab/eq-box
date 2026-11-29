@@ -100,6 +100,17 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .lvt{position:absolute;top:18px;transform:translateX(-50%);font-size:10px;color:var(--dim)}
 .lvl .lvs{font-size:13px;white-space:nowrap;text-align:right}
 @media (max-width:560px){.lvl{grid-template-columns:1fr 92px}.lvl .lvn{display:none}}
+.peq-row.hot [data-k=gn]{color:var(--bad);border-color:var(--bad);font-weight:700}
+.peq-row.hot .gl{color:var(--bad)!important;font-weight:700}
+.peq-row.hot input[data-k=g]{accent-color:var(--bad)}
+.toneHot{color:var(--bad)!important;font-weight:700}
+.grbox{display:grid;gap:4px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.grbox .cl{font-size:12px;color:var(--dim)}
+.grrow{display:grid;grid-template-columns:1fr 64px;gap:6px;align-items:center}
+.grbar{position:relative;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.grbar div{position:absolute;right:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .08s linear}
+.grbox b{font-size:13px;text-align:right;white-space:nowrap}
+.grbox .cn{font-size:11px;color:var(--dim);min-height:1em;max-width:160px}
 .ceilbox{display:grid;gap:4px;justify-items:stretch;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .ceilbox .cl{font-size:12px;color:var(--dim)}
 .ceilbox .cs{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px}
@@ -267,6 +278,11 @@ header .pill{max-width:46vw}
       <span class="big" id="faderV"></span>
     </div>
     <div style="display:grid;gap:8px;align-content:end">
+      <div class="grbox" title="ลิมิตเตอร์กำลังกดเสียงลงกี่ dB (เหมือนมิเตอร์ Gain reduction ของมิกเซอร์) · 0 = ไม่ได้กด · ถ้ากดเกิน 3 dB บ่อย ๆ ให้ลด EQ ที่ดันไว้">
+        <span class="cl">ลิมิตเตอร์กดเสียง</span>
+        <div class="grrow"><div class="grbar"><div id="grFill"></div></div><b id="grTxt">0 dB</b></div>
+        <span class="cn" id="grNote"></span>
+      </div>
       <div class="ceilbox" title="Main ดันขึ้นได้ไม่เกินค่านี้ · กด + แล้วเสียงไม่ดังขึ้นเอง ต้องดัน Main เอง · กด − ต่ำกว่า Main = Main ลดตาม">
         <span class="cl">เพดาน Main</span>
         <div class="cs"><button id="ceilDn" aria-label="ลดเพดาน">−</button><b id="ceilV">—</b><button id="ceilUp" aria-label="เพิ่มเพดาน">+</button></div>
@@ -925,7 +941,10 @@ function draw() {
   const allDown = mix.autoHr === true;
   $('hrBtn').textContent = 'กันเสียงแตก: ' + (allDown ? 'ลดทั้งหมด' : 'ลิมิตเตอร์');
   $('hdr').textContent = allDown ? 'Headroom ' + T.headroomDb.toFixed(1) + ' dB'
-    : (T.peakDb > 0.05 ? 'EQ ดันสูงสุด +' + T.peakDb.toFixed(1) + ' dB · ลิมิตเตอร์คุมพีก' : 'Headroom 0.0 dB');
+    : (T.peakDb > 6 ? '⚠ EQ ดันรวม +' + T.peakDb.toFixed(1) + ' dB เกิน +6 · เสียงอาจวูบตามจังหวะเบส ลองลด EQ ลง'
+      : T.peakDb > 0.05 ? 'EQ ดันสูงสุด +' + T.peakDb.toFixed(1) + ' dB · ลิมิตเตอร์คุมพีก' : 'Headroom 0.0 dB');
+  $('hdr').style.color = !allDown && T.peakDb > 6 ? css('--bad') : !allDown && T.peakDb > 3 ? css('--warn') : '';
+  ['b', 'm', 't'].forEach(k => $('t' + k + 'V').classList.toggle('toneHot', mix.tone[k] > 6));   // TONE ดันเกิน +6 = แดง
 }
 function hit(e) {
   const r = cv.getBoundingClientRect(), g = geom(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -967,6 +986,14 @@ function setSpecMode(m) {
 }
 document.querySelectorAll('#specModeSeg button').forEach(b => b.onclick = () => setSpecMode(b.dataset.m));
 let limShow = 0;
+// มิเตอร์ "ลิมิตเตอร์กดเสียง" ข้าง Main (แบบ Gain reduction ของมิกเซอร์): 0..12 dB
+function drawGr() {
+  const gr = Math.max(0, -limShow), col = gr > 6 ? css('--bad') : gr > 3 ? css('--warn') : css('--ok');
+  $('grFill').style.width = Math.min(100, gr / 12 * 100) + '%'; $('grFill').style.background = col;
+  $('grTxt').textContent = gr < 0.5 ? '0 dB' : '-' + gr.toFixed(1) + ' dB'; $('grTxt').style.color = gr > 3 ? col : '';
+  $('grNote').textContent = gr > 6 ? 'กดหนัก! ลด EQ ที่ดันไว้' : gr > 3 ? 'เริ่มกด เสียงอาจวูบ' : '';
+  $('grNote').style.color = gr > 3 ? col : '';
+}
 function setSpectrum(a, b, lim) {
   if (!a || !b || a.length !== EQ.NB || b.length !== EQ.NB || a.some(v => !isFinite(v)) || b.some(v => !isFinite(v))) return;
   tgtIn = a.slice(); tgtOut = b.slice(); specLast = performance.now();
@@ -981,6 +1008,7 @@ function setSpectrum(a, b, lim) {
   $('specInfo').textContent = pk <= -90 ? 'เงียบ' : 'ออกสูงสุด ' + fmtDb(pk) + ' dBFS' +
     (d.length >= 3 ? ' · ออก' + (specOffset < 0 ? 'เบา' : 'ดัง') + 'กว่าเข้า ' + Math.abs(specOffset).toFixed(0) + ' dB' : '') + limTxt;
   $('specInfo').style.color = limShow < -6 ? css('--warn') : '';
+  drawGr();
   if (!specAnim) { specT0 = performance.now(); specAnim = requestAnimationFrame(specFrame); }
 }
 // แอนิเมชัน 60 fps: ขึ้นเร็ว (~25 ms) ลงนุ่ม (~150 ms) ไม่กระตุกแม้ข้อมูลมาเป็นช่วง ๆ
@@ -992,10 +1020,10 @@ function specFrame(now) {
   if (specIn && tgtIn) { step(specIn, tgtIn); step(specOut, tgtOut); }
   drawSpec();
   // ข้อมูลหยุดมาเกิน 1.5 วินาที: ค่อย ๆ ลดลงจนเงียบ
-  if (tgtIn && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; }
+  if (tgtIn && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; if (limShow < 0) { limShow = Math.min(0, limShow + 0.5); drawGr(); } }
   specAnim = moving || now - specLast < 2000 ? requestAnimationFrame(specFrame) : 0;
 }
-function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; lvPk = -99; specOffset = 0; $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
+function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; lvPk = -99; specOffset = 0; limShow = 0; drawGr(); $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
 // แถบวัดความดังขาออก: -40..0 dBFS  เขียว = ปลอดภัย · เหลือง (-12..-6 ขึ้นไป) = ใกล้เต็ม · แดง (> -3) = เสี่ยงแตก
 function drawLevel() {
   const pos = db => Math.max(0, Math.min(100, (db + 40) / 40 * 100));
@@ -1249,7 +1277,7 @@ function renderPeq() {
         <button class="del" title="ลบจุดนี้">✕</button></div>
         <div class="peq-ctl">
         <div class="f"><span>ความถี่ (Hz)</span><input type="range" min="0" max="1000" data-k="f"><input type="number" min="20" max="20000" step="1" data-k="fn"></div>
-        <div class="f"><span>เกน (dB)</span><input type="range" min="-15" max="15" step="0.5" data-k="g"><input type="number" min="-15" max="15" step="0.5" data-k="gn"></div>
+        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-15" max="15" step="0.5" data-k="g"><input type="number" min="-15" max="15" step="0.5" data-k="gn"></div>
         <div class="qs"><span class="ql">ความกว้าง (Q)</span><button data-q="0"></button><button data-q="1"></button><button data-q="2"></button></div>
         </div>`;
       const q = s => row.querySelector(s);
@@ -1285,6 +1313,8 @@ function renderPeq() {
     const qs = qSet(p.t), qi = qs.reduce((b, c, j) => Math.abs(Math.log(c[1] / p.q)) < Math.abs(Math.log(qs[b][1] / p.q)) ? j : b, 0);
     q('.ql').textContent = (SHELFISH.has(p.t) ? 'ความชัน' : 'ความกว้าง') + ' (Q ' + p.q + ')';
     row.querySelectorAll('.qs button').forEach((b, j) => { b.textContent = qs[j][0]; b.classList.toggle('on', j === qi); });
+    const hot = gOk && p.g > 6; row.classList.toggle('hot', hot);
+    q('.gl').textContent = hot ? 'เกน (dB) ⚠ เกิน +6 เสียงอาจวูบ' : 'เกน (dB)';
     q('[data-k=g]').value = p.g; q('[data-k=g]').disabled = !gOk;
     if (document.activeElement !== q('[data-k=gn]')) q('[data-k=gn]').value = p.g; q('[data-k=gn]').disabled = !gOk;
   });
@@ -1334,7 +1364,8 @@ function renderGeqBand(i) {
   const arr = ch === 'L' ? mix.gl : mix.gr, b = bandEls[i], inp = b.querySelector('input');
   inp.min = -mix.range; inp.max = mix.range; inp.value = arr[i];
   b.querySelector('.v').textContent = arr[i] === 0 ? '0' : fmtDb(arr[i]).replace('.0', '');
-  inp.style.accentColor = ch === 'L' ? css('--acc') : css('--accR');
+  inp.style.accentColor = arr[i] > 6 ? css('--bad') : ch === 'L' ? css('--acc') : css('--accR');
+  b.querySelector('.v').style.color = arr[i] > 6 ? css('--bad') : '';   // ดันเกิน +6 = แดงเตือน
 }
 function renderGeq() {
   $('geqOn').classList.toggle('on', mix.geqOn); $('geqOn').textContent = mix.geqOn ? 'เปิด' : 'ปิด';
