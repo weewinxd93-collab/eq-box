@@ -62,7 +62,20 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .band .v{font-size:9.5px;font-variant-numeric:tabular-nums}
 .master{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
 .fader{display:flex;flex-direction:column;align-items:center;gap:4px}
-.fader input{writing-mode:vertical-lr;direction:rtl;height:170px;width:28px}
+/* Main: เฟดเดอร์ต้องจับปุ่มแล้วลากเท่านั้น (แตะรางไม่เปลี่ยนค่า กันเสียงกระโดดดัง) */
+.vfader{position:relative;width:44px;height:200px;touch-action:none;outline:none;user-select:none;-webkit-user-select:none}
+.vfader .vf-rail{position:absolute;left:50%;top:9px;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
+.vfader .vf-fill{position:absolute;left:50%;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:var(--acc)}
+.vfader .vf-zero{position:absolute;left:6px;right:6px;height:1px;background:var(--dim);opacity:.6}
+.vfader .vf-thumb{position:absolute;left:2px;width:40px;height:18px;border-radius:5px;background:var(--knob);border:1px solid var(--line);cursor:grab;touch-action:none}
+.vfader .vf-thumb::after{content:"";position:absolute;left:8px;right:8px;top:8px;height:2px;background:var(--panel)}
+.vfader.drag .vf-thumb{cursor:grabbing;background:var(--acc)}
+.vfader:focus-visible .vf-thumb{box-shadow:0 0 0 3px var(--acc)}
+/* แถบแนวตั้ง: ลากแล้วปรับค่าอย่างเดียว ไม่เลื่อนหน้า */
+.band input{touch-action:none}
+/* ข้อความสถานะที่เปลี่ยนตลอด: บรรทัดเดียวเสมอ ไม่ให้ความสูงหน้าเปลี่ยนไปมา */
+#hdr,#specInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%;flex:0 1 auto}
+header .pill{max-width:46vw}
 .big{font-size:20px;font-variant-numeric:tabular-nums}
 .note{font-size:12px;color:var(--dim)}
 .hide{display:none!important}
@@ -172,7 +185,12 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 <section>
   <h2>Main</h2>
   <div class="master">
-    <div class="fader"><input type="range" id="fader" min="-100" max="100" step="1"><span class="big" id="faderV"></span></div>
+    <div class="fader">
+      <div class="vfader" id="fader" role="slider" tabindex="0" aria-label="Main" aria-valuemin="-60" aria-valuemax="10" title="จับปุ่มแล้วลากเพื่อปรับ (แตะรางไม่เปลี่ยนค่า)">
+        <div class="vf-rail"></div><div class="vf-fill"></div><div class="vf-zero"></div><div class="vf-thumb"></div>
+      </div>
+      <span class="big" id="faderV"></span>
+    </div>
     <div style="display:grid;gap:8px">
       <button id="mute" class="mute">Mute</button>
       <button id="resetAll">รีเซ็ตทั้งหมด</button>
@@ -898,9 +916,46 @@ $('hpfOn').onclick = () => { mix.hpfOn = !mix.hpfOn; $('hpfOn').classList.toggle
 // แถบเฟดเดอร์ -100..100: ครึ่งล่าง = -60..0 dB, ครึ่งบน = 0..+10 dB (กึ่งกลาง = 0 dB พอดี)
 const faderToDb = p => p <= 0 ? Math.round(p * 0.6 * 2) / 2 : Math.round(p * 0.1 * 2) / 2;
 const dbToFader = db => db <= 0 ? db / 0.6 : db / 0.1;
-$('fader').oninput = () => { mix.fader = faderToDb(Number($('fader').value)); $('faderV').textContent = fmtDb(mix.fader) + ' dB'; changed(); };
-$('fader').ondblclick = () => { $('fader').value = 0; $('fader').oninput(); };
-renders.push(() => { $('fader').value = Math.round(dbToFader(mix.fader)); $('faderV').textContent = fmtDb(mix.fader) + ' dB'; $('mute').classList.toggle('on', mix.mute); });
+// เฟดเดอร์ Main: ต้องจับปุ่มแล้วลาก แตะรางเฉย ๆ ไม่เปลี่ยนค่า และไม่มีดับเบิลคลิกกลับ 0 dB (กันเสียงกระโดดดัง)
+const fdr = $('fader'), fThumb = fdr.querySelector('.vf-thumb'), fFill = fdr.querySelector('.vf-fill'), fZero = fdr.querySelector('.vf-zero');
+let fPos = 0, fDrag = null;
+function faderLayout(p) {
+  fPos = Math.max(-100, Math.min(100, p));
+  const h = fdr.clientHeight || 200, th = 18, travel = h - th;
+  const top = (100 - fPos) / 200 * travel;
+  fThumb.style.top = top + 'px';
+  fFill.style.height = Math.max(0, h - 9 - (top + th / 2)) + 'px';
+  fZero.style.top = (travel / 2 + th / 2) + 'px';
+  fdr.setAttribute('aria-valuenow', mix.fader); fdr.setAttribute('aria-valuetext', fmtDb(mix.fader) + ' dB');
+}
+function faderSet(p) {
+  const db = faderToDb(Math.max(-100, Math.min(100, p)));
+  faderLayout(p);
+  if (db === mix.fader) return;
+  mix.fader = db; $('faderV').textContent = fmtDb(db) + ' dB'; changed();
+}
+fdr.addEventListener('pointerdown', e => {
+  const tr = fThumb.getBoundingClientRect();
+  // รับเฉพาะการจับที่ปุ่ม (เผื่อขอบ 10px ให้นิ้วจับง่าย)
+  if (e.clientY < tr.top - 10 || e.clientY > tr.bottom + 10) return;
+  e.preventDefault();
+  fDrag = { y: e.clientY, p: fPos, id: e.pointerId };
+  try { fdr.setPointerCapture(e.pointerId); } catch (_) {}
+  fdr.classList.add('drag');
+});
+fdr.addEventListener('pointermove', e => {
+  if (!fDrag || e.pointerId !== fDrag.id) return;
+  const travel = (fdr.clientHeight || 200) - 18;
+  faderSet(fDrag.p - (e.clientY - fDrag.y) / travel * 200);
+});
+const fEnd = e => { if (fDrag && e.pointerId === fDrag.id) { fDrag = null; fdr.classList.remove('drag'); } };
+fdr.addEventListener('pointerup', fEnd); fdr.addEventListener('pointercancel', fEnd);
+fdr.addEventListener('keydown', e => {   // คีย์บอร์ด: ทีละขั้นเล็ก ๆ
+  if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); faderSet(fPos + 1); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); faderSet(fPos - 1); }
+});
+window.addEventListener('resize', () => faderLayout(fPos));
+renders.push(() => { faderLayout(dbToFader(mix.fader)); $('faderV').textContent = fmtDb(mix.fader) + ' dB'; $('mute').classList.toggle('on', mix.mute); });
 $('mute').onclick = () => { mix.mute = !mix.mute; $('mute').classList.toggle('on', mix.mute); changed(); };
 
 // PEQ
@@ -1017,7 +1072,12 @@ document.querySelectorAll('#rangeSeg button').forEach(b => b.onclick = () => {
   renderGeq(); changed();
 });
 $('geqFlat').onclick = () => { mix.gl.fill(0); mix.gr.fill(0); renderGeq(); changed(); };
-$('resetAll').onclick = () => { if (confirm('รีเซ็ตค่าทั้งหมดเป็นค่าเริ่มต้น?')) { mix = EQ.defaults(); $('peqList').innerHTML = ''; renderAll(); changed(); } };
+$('resetAll').onclick = () => {
+  if (!confirm('รีเซ็ตค่าทั้งหมดเป็นค่าเริ่มต้น? (Main จะไม่ถูกดันขึ้น)')) return;
+  const keepFader = Math.min(mix.fader, 0);   // ห้ามรีเซ็ตแล้วเสียงดังขึ้น
+  mix = EQ.defaults(); mix.fader = keepFader;
+  $('peqList').innerHTML = ''; renderAll(); changed();
+};
 
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
