@@ -1031,15 +1031,18 @@ $('themeBtn').onclick = () => {
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if ((store.get('eqtheme') || 'auto') === 'auto') { draw(); drawSpec(); renderGeq(); } });
 
 // ความถี่ของ TONE (แถบแบบ log)
-const TONE_F = { tbf: ['bf', 30, 300], tmf: ['mf', 300, 5000], ttf: ['tf', 2000, 16000] };
-Object.entries(TONE_F).forEach(([id, [k, lo, hi]]) => {
+const TONE_F = { tbf: ['bf', 30, 300, 100], tmf: ['mf', 300, 5000, 1000], ttf: ['tf', 2000, 16000, 8000] };
+// ค่าเริ่มต้นอยู่กลางแถบพอดี: ครึ่งซ้าย = ต่ำสุด→ค่าเริ่มต้น, ครึ่งขวา = ค่าเริ่มต้น→สูงสุด (log ทั้งสองข้าง)
+const tfVal = (p, lo, hi, d) => p < 0.5 ? logVal(p * 2, lo, d) : logVal((p - 0.5) * 2, d, hi);
+const tfPos = (f, lo, hi, d) => f < d ? logPos(Math.max(f, lo), lo, d) / 2 : 0.5 + logPos(Math.min(f, hi), d, hi) / 2;
+Object.entries(TONE_F).forEach(([id, [k, lo, hi, d]]) => {
   $(id).oninput = () => {
-    let v = logVal($(id).value / 1000, lo, hi); v = v >= 1000 ? Math.round(v / 10) * 10 : Math.round(v);
+    let v = tfVal($(id).value / 1000, lo, hi, d); v = v >= 1000 ? Math.round(v / 10) * 10 : Math.round(v);
     mix.tone[k] = v; $(id + 'V').textContent = fmtHz(v); changed();
   };
 });
-renders.push(() => Object.entries(TONE_F).forEach(([id, [k, lo, hi]]) => {
-  if (rDrag?.el !== $(id)) $(id).value = Math.round(logPos(mix.tone[k], lo, hi) * 1000);
+renders.push(() => Object.entries(TONE_F).forEach(([id, [k, lo, hi, d]]) => {
+  if (rDrag?.el !== $(id)) $(id).value = Math.round(tfPos(mix.tone[k], lo, hi, d) * 1000);
   $(id + 'V').textContent = fmtHz(mix.tone[k]);
 }));
 
