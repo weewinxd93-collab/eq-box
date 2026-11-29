@@ -1048,12 +1048,12 @@ renders.push(() => Object.entries(TONE_F).forEach(([id, [k, lo, hi, d]]) => {
 
 // ครอสโอเวอร์ทดสอบลำโพง: 3 ช่อง เปิด/ตัดได้อิสระ + ช่วงความถี่ของแต่ละช่อง (แถบแบบ log)
 const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + ' kHz' : Math.round(f) + ' Hz';
-const XO_SL = {   // id: [ฟิลด์, ต่ำสุด, สูงสุด]
-  xlo: ['xlo', 30, 1000], mlo: ['mlo', 40, 2000], mhi: ['mhi', 500, 16000], xhi: ['xhi', 1000, 16000]
+const XO_SL = {   // id: [ฟิลด์, ต่ำสุด, สูงสุด, ค่าเริ่มต้น = กลางแถบ]
+  xlo: ['xlo', 30, 1000, 250], mlo: ['mlo', 40, 2000, 250], mhi: ['mhi', 500, 16000, 3000], xhi: ['xhi', 1000, 16000, 3000]
 };
-Object.entries(XO_SL).forEach(([id, [k, lo, hi]]) => {
+Object.entries(XO_SL).forEach(([id, [k, lo, hi, d]]) => {
   $(id).oninput = () => {
-    let v = logVal($(id).value / 1000, lo, hi); v = v >= 1000 ? Math.round(v / 10) * 10 : Math.round(v);
+    let v = tfVal($(id).value / 1000, lo, hi, d); v = v >= 1000 ? Math.round(v / 10) * 10 : Math.round(v);
     mix[k] = v;
     if (k === 'mlo' && mix.mhi < mix.mlo * 1.5) mix.mhi = Math.min(16000, Math.round(mix.mlo * 1.5));
     if (k === 'mhi' && mix.mhi < mix.mlo * 1.5) mix.mlo = Math.max(40, Math.round(mix.mhi / 1.5));
@@ -1070,8 +1070,8 @@ function renderXo() {
     const on = (xb >> Number(card.dataset.b)) & 1, t = card.querySelector('.xotog');
     card.classList.toggle('off', !on); t.classList.toggle('on', !!on); t.textContent = on ? 'เปิด' : 'ตัดเสียง';
   });
-  Object.entries(XO_SL).forEach(([id, [k, lo, hi]]) => {
-    if (rDrag?.el !== $(id)) $(id).value = Math.round(logPos(mix[k], lo, hi) * 1000);
+  Object.entries(XO_SL).forEach(([id, [k, lo, hi, d]]) => {
+    if (rDrag?.el !== $(id)) $(id).value = Math.round(tfPos(mix[k], lo, hi, d) * 1000);
     $(id + 'V').textContent = fmtHz(mix[k]);
   });
   $('xr0').textContent = '20 Hz – ' + fmtHz(mix.xlo);
