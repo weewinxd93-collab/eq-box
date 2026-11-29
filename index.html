@@ -129,6 +129,11 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 section.locked [inert]{opacity:.42;filter:grayscale(.5)}
 section:has(> h2 > .lockBtn){outline:2px solid var(--ok);outline-offset:-2px}   /* ปรับได้ = กรอบเขียวทึบ */
 section.locked, section.locked:has(> h2 > .lockBtn){outline:2px solid var(--bad);outline-offset:-2px}   /* ล็อกอยู่ = กรอบแดงทึบ */
+#abBtn{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#abBtn.on{background:var(--warn);color:#1b1e24;font-weight:700}
+.pslot .pload{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pslot .pname{border-left:1px solid var(--line);font-size:13px;padding:0 8px}
+.pslot input.pnin{width:120px;border:0;border-radius:0;padding:4px 8px;font-size:14px}
 .ceilbox{display:grid;gap:4px;justify-items:stretch;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .ceilbox .cl{font-size:12px;color:var(--dim)}
 .ceilbox .cs{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px}
@@ -207,16 +212,16 @@ header .pill{max-width:46vw}
   <h2>การตอบสนองรวม
     <span class="legend"><b style="background:var(--acc)"></b>L<b style="background:var(--accR)"></b>R</span>
     <button id="peqAdd2" title="เพิ่มจุด PEQ (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด PEQ</button>
-    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button>
+    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button> <button id="abBtn" title="กดค้างไว้ = ฟังเสียงต้นฉบับ (ไม่ผ่าน EQ) ความดังเท่ากัน · ปล่อย = กลับเป็นเสียงที่ปรับ">A/B กดค้างฟังต้นฉบับ</button>
     <span class="spacer"></span>
     <button id="hrBtn" title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
     <span id="hdr">Headroom 0.0 dB</span>
   </h2>
   <div class="presets" id="presets">
     <span class="note">ค่าที่บันทึก</span>
-    <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
-    <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
-    <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
+    <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pname" data-n="1" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
+    <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pname" data-n="2" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
+    <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pname" data-n="3" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
     <span class="note" id="presetNote"></span>
   </div>
   <canvas id="resp"></canvas>
@@ -479,14 +484,19 @@ const EQ = (() => {
       if (Math.abs(s1) < 1e-20) s1 = 0; if (Math.abs(s2) < 1e-20) s2 = 0;
       s[o] = s1; s[o + 1] = s2;
     }
+    // ตัวกรองที่ค่ากำลังเปลี่ยน: ไล่สัมประสิทธิ์จาก c0 ไป c1 ทีละตัวอย่าง (ไม่กระโดดทุกบล็อก = ไม่มีเสียงซ่า/zipper) ตรงกับ eq_dsp.h
+    static biquadRamp(c0, c1, x, s, o) {
+      let s1 = s[o], s2 = s[o + 1], b0 = c0[0], b1 = c0[1], b2 = c0[2], a1 = c0[3], a2 = c0[4];
+      const k = f32(1 / BLOCK), d0 = f32((c1[0] - b0) * k), d1 = f32((c1[1] - b1) * k), d2 = f32((c1[2] - b2) * k), d3 = f32((c1[3] - a1) * k), d4 = f32((c1[4] - a2) * k);
+      for (let i = 0; i < BLOCK; i++) {
+        b0 = f32(b0 + d0); b1 = f32(b1 + d1); b2 = f32(b2 + d2); a1 = f32(a1 + d3); a2 = f32(a2 + d4);
+        const xi = x[i], y = b0 * xi + s1; s1 = b1 * xi - a1 * y + s2; s2 = b2 * xi - a2 * y; x[i] = y;
+      }
+      if (Math.abs(s1) < 1e-20) s1 = 0; if (Math.abs(s2) < 1e-20) s2 = 0;
+      s[o] = s1; s[o + 1] = s2;
+    }
     block(L, R) {   // L, R ยาว BLOCK
       const a = this.alpha;
-      for (let k = 0; k < STAGES; k++) {
-        if (this.settled[k]) continue;
-        const c = this.cur[k], t = this.tgt[k]; let d = 0;
-        for (let j = 0; j < 5; j++) { c[j] = f32(c[j] + a * (t[j] - c[j])); d += Math.abs(t[j] - c[j]); }
-        if (d < 1e-5) { this.cur[k] = t.slice(); this.settled[k] = true; if (this.ident[k]) this.s[k] = [0, 0, 0, 0]; }
-      }
       { // Mono: ผสมซ้าย/ขวาเข้าหากันแบบค่อย ๆ เปลี่ยน (ตรงกับ eq_dsp.h)
         const mN = this.step(this.monoC, this.monoT), m0 = this.monoC;
         if (m0 === 1 && mN === 1) for (let i = 0; i < BLOCK; i++) { const c = f32(0.5 * f32(L[i] + R[i])); L[i] = c; R[i] = c; }   // โมโนเต็มที่: เท่ากันพอดี
@@ -499,6 +509,16 @@ const EQ = (() => {
       const preN = this.step(this.preC, this.preT); Proc.ramp(L, R, this.preC, preN); this.preC = preN;
       for (let k = 0; k < STAGES; k++) {
         if (this.settled[k] && this.ident[k]) continue;
+        if (!this.settled[k]) {   // ค่ากำลังเปลี่ยน: เลื่อนเข้าหาเป้า แล้วไล่ค่าในบล็อกนี้ทีละตัวอย่าง
+          const c0 = this.cur[k].slice(), c = this.cur[k], t = this.tgt[k]; let d = 0;
+          for (let j = 0; j < 5; j++) { c[j] = f32(c[j] + a * (t[j] - c[j])); d += Math.abs(t[j] - c[j]); }
+          const done = d < 1e-5; if (done) { for (let j = 0; j < 5; j++) c[j] = t[j]; }
+          if (k < SHARED) { Proc.biquadRamp(c0, c, L, this.s[k], 0); Proc.biquadRamp(c0, c, R, this.s[k], 2); }
+          else if (k < SHARED + NB) Proc.biquadRamp(c0, c, L, this.s[k], 0);
+          else Proc.biquadRamp(c0, c, R, this.s[k], 0);
+          if (done) { this.settled[k] = true; if (this.ident[k]) this.s[k] = [0, 0, 0, 0]; }
+          continue;
+        }
         const c = this.cur[k];
         if (k < SHARED) { Proc.biquad(c, L, this.s[k], 0); Proc.biquad(c, R, this.s[k], 2); }
         else if (k < SHARED + NB) Proc.biquad(c, L, this.s[k], 0);
@@ -1554,17 +1574,60 @@ $('toneLvl').oninput = () => {
 };
 renderTone();
 
+// ---------- ตั้งชื่อช่องบันทึก (ช่องพิมพ์ในหน้า ไม่ใช้ prompt เพราะบางแอปไม่แสดง) ----------
+document.querySelectorAll('.pslot .pname').forEach(b => b.onclick = () => {
+  const n = Number(b.dataset.n), slot = b.closest('.pslot'), ld = slot.querySelector('.pload');
+  if (slot.querySelector('input.pnin')) return;
+  const inp = document.createElement('input'); inp.className = 'pnin'; inp.maxLength = 16; inp.value = presetNames[n - 1] || '';
+  inp.placeholder = 'ชื่อช่อง ' + n; ld.style.display = 'none'; slot.insertBefore(inp, ld); inp.focus(); inp.select();
+  let done = false;
+  const finish = async save => {
+    if (done) return; done = true;
+    const v = inp.value.replace(/[|\r\n]/g, '').trim().slice(0, 16);
+    inp.remove(); ld.style.display = '';
+    if (!save || v === (presetNames[n - 1] || '')) { renderPresets(); return; }
+    let ok = true;
+    if (link.port) ok = (await request('!pname ' + n + ' ' + v, '@ok pname')) !== null;
+    else store.set('eqpname' + n, v);
+    presetNote(ok ? (v ? 'ตั้งชื่อช่อง ' + n + ' เป็น "' + v + '" แล้ว' : 'ลบชื่อช่อง ' + n + ' แล้ว') : 'ตั้งชื่อไม่สำเร็จ (ต้องอัปโหลดเฟิร์มแวร์ใหม่ก่อน)');
+    await presetRefresh();
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  inp.onblur = () => finish(true);
+});
+
+// ---------- A/B: กดค้าง = ฟังต้นฉบับ (กล่องชดเชยความดังให้เท่ากัน) ปล่อย = กลับ ----------
+let abHold = false, abKeep = 0;
+async function abSet(on) {
+  if (on === abHold) return;
+  abHold = on; $('abBtn').classList.toggle('on', on);
+  $('abBtn').textContent = on ? 'กำลังฟังต้นฉบับ… (ปล่อยเพื่อกลับ)' : 'A/B กดค้างฟังต้นฉบับ';
+  clearInterval(abKeep); abKeep = 0;
+  if (!link.port) { if (on) presetNote('ต่อกล่องก่อนจึงใช้ A/B ได้'); return; }
+  if (on) abKeep = setInterval(() => { if (abHold && link.port) request('!ab on', '@ab'); }, 5000);
+  const r = await request('!ab ' + (on ? 'on' : 'off'), '@ab');
+  if (r === null) presetNote('A/B ใช้ไม่ได้ (ต้องอัปโหลดเฟิร์มแวร์ใหม่ก่อน)');
+  else if (on && abHold) { const d = Number(r.split(' ')[1]); presetNote('ฟังต้นฉบับอยู่' + (isFinite(d) && Math.abs(d) >= 0.1 ? ' · ปรับความดังต้นฉบับ ' + (d > 0 ? '+' : '') + d.toFixed(1) + ' dB ให้เท่ากับ EQ' : '')); }
+  else if (!on) presetNote('กลับเป็นเสียงที่ปรับแล้ว');
+}
+$('abBtn').addEventListener('pointerdown', e => { e.preventDefault(); try { $('abBtn').setPointerCapture(e.pointerId); } catch (_) {} abSet(true); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => $('abBtn').addEventListener(ev, () => abSet(false)));
+$('abBtn').addEventListener('contextmenu', e => e.preventDefault());   // มือถือ: กดค้างไม่ให้ขึ้นเมนู
+window.addEventListener('blur', () => abSet(false));
+document.addEventListener('visibilitychange', () => { if (document.hidden) abSet(false); });
+
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
 // ---------- ค่าที่บันทึก 3 ช่อง ----------
 // ต่อกล่องอยู่: เก็บในกล่อง (ใช้ร่วมกันทุกเครื่อง)  ไม่ได้ต่อ: เก็บในเครื่องนี้
 // เรียกใช้แล้ว Main/Mute คงเดิม (กันเสียงดังขึ้นทันที)
-let presetHas = [false, false, false];
+let presetHas = [false, false, false], presetNames = ['', '', ''];
 const presetNote = t => { $('presetNote').textContent = t || ''; };
 function renderPresets() {
   document.querySelectorAll('.pslot .pload').forEach((b, i) => {
     b.disabled = !presetHas[i]; b.classList.toggle('has', presetHas[i]);
-    b.textContent = 'ช่อง ' + (i + 1) + (presetHas[i] ? '' : ' (ว่าง)');
+    b.textContent = (presetNames[i] || 'ช่อง ' + (i + 1)) + (presetHas[i] ? '' : ' (ว่าง)');
+    b.title = presetNames[i] ? 'ช่อง ' + (i + 1) + ': ' + presetNames[i] : '';
   });
   document.querySelectorAll('.pslot .pdel').forEach((b, i) => { if (!b.classList.contains('arm')) b.disabled = !presetHas[i]; });
 }
@@ -1580,13 +1643,15 @@ document.querySelectorAll('.pslot .pdel').forEach(b => b.onclick = async () => {
   clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'ลบ';
   let ok = false;
   if (link.port) ok = (await request('!pdel ' + n, '@ok pdel')) !== null;
-  else { try { localStorage.removeItem('eqpreset' + n); } catch (e) {} ok = !store.get('eqpreset' + n); }
+  else { try { localStorage.removeItem('eqpreset' + n); localStorage.removeItem('eqpname' + n); } catch (e) {} ok = !store.get('eqpreset' + n); }
   presetNote(ok ? 'ลบช่อง ' + n + ' แล้ว' : 'ลบไม่สำเร็จ (ถ้าต่อกล่องอยู่ ต้องอัปโหลดเฟิร์มแวร์ใหม่ก่อน)');
   await presetRefresh();
 });
 async function presetRefresh() {
   if (link.port) { const r = await request('!plist', '@plist'); if (r) presetHas = r.split(',').map(x => x.trim() === '1'); }
   else presetHas = [1, 2, 3].map(n => !!store.get('eqpreset' + n));
+  if (link.port) { const r = await request('!pnames', '@pnames'); presetNames = r !== null ? (r + '||').split('|').slice(0, 3).map(x => x.trim()) : ['', '', '']; }
+  else presetNames = [1, 2, 3].map(n => store.get('eqpname' + n) || '');
   renderPresets();
 }
 document.querySelectorAll('.pslot .psave').forEach(b => b.onclick = async () => {
