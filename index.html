@@ -146,10 +146,6 @@ header .pill{max-width:46vw}
 <body>
 <header>
   <h1>EQ Box</h1>
-  <div class="seg" id="modeSeg">
-    <button data-mode="pc" class="on">ทดสอบบนคอม</button>
-    <button data-mode="box">กล่อง ESP32</button>
-  </div>
   <span id="ipWrap" class="row hide"><button id="connBtn">เชื่อมต่อกล่อง</button><button id="connCom" class="hide" title="ต่อผ่าน Bluetooth Serial หรือสาย USB แทน BLE">พอร์ต COM</button></span>
   <span class="spacer"></span>
   <button id="themeBtn" title="เปลี่ยนธีมหน้าเว็บ: อัตโนมัติ (ตามเครื่อง) / สว่าง / มืด">ธีม: อัตโนมัติ</button>
@@ -158,7 +154,8 @@ header .pill{max-width:46vw}
 </header>
 
 <main>
-<section id="pcPanel">
+<!-- โหมดทดสอบบนคอมถอดออกจากหน้าแล้ว (ซ่อนไว้ให้โค้ดเดิมยังทำงานได้) -->
+<section id="pcPanel" class="hide" hidden>
   <h2>เสียงทดสอบ (เล่นในเบราว์เซอร์ ผ่าน EQ ชุดเดียวกับเฟิร์มแวร์)</h2>
   <div class="row">
     <input type="file" id="file" accept="audio/*">
@@ -553,7 +550,7 @@ let mode = 'pc', ch = 'L', linked = true;
 function setMode(m) {
   mode = m;
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('pcPanel').classList.toggle('hide', m !== 'pc');
+  $('pcPanel').classList.add('hide');
   $('boxPanel').classList.toggle('hide', m !== 'box');
   $('ipWrap').classList.toggle('hide', m !== 'box');
   clearSpectrum();
@@ -1538,7 +1535,7 @@ renderAll();
 setSpecMode(specMode);
 applyTheme(THEMES.indexOf(store.get('eqtheme')) >= 0 ? store.get('eqtheme') : 'auto');
 presetRefresh();
-setMode('pc');
+setMode('box');   // ใช้กับกล่องอย่างเดียว
 autoConnect();
 window.__eq = { get mix() { return mix; }, EQ, setSpectrum };
 })();
