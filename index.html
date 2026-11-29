@@ -192,7 +192,7 @@ header .pill{max-width:46vw}
 
 <div class="grid2">
 <section style="grid-column:1/-1">
-  <h2>ครอสโอเวอร์ (ทดสอบลำโพง) <button id="xoAll">เปิดครบทุกช่อง</button></h2>
+  <h2>ครอสโอเวอร์ (ทดสอบลำโพง) <button id="xoAll">เปิดครบทุกช่อง</button> <button id="xoReset" title="เปิดครบทุกช่อง และจุดตัดกลับเป็น 250 Hz / 3 kHz">รีเซ็ต</button></h2>
   <div class="xo3">
     <div class="xocard" data-b="0">
       <div class="xohead"><b>เบส</b><button class="xotog">เปิด</button></div>
@@ -214,7 +214,7 @@ header .pill{max-width:46vw}
   <div class="note" style="margin-top:8px" id="xoNote"></div>
 </section>
 <section style="grid-column:1/-1">
-  <h2>TONE (โทนเสียง)</h2>
+  <h2>TONE (โทนเสียง) <button id="toneReset" title="เกน 0 dB และความถี่กลับเป็น 100 Hz / 1 kHz / 8 kHz">รีเซ็ต</button></h2>
   <div class="xo3">
     <div class="xocard">
       <div class="xohead"><b>เบส</b><span class="note">ยก/กดเสียงต่ำทั้งหมด</span></div>
@@ -1067,6 +1067,9 @@ document.querySelectorAll('.xocard[data-b]').forEach(card => {
   card.querySelector('.xotog').onclick = () => { mix.xb = (mix.xb ^ (1 << Number(card.dataset.b))) & 7; renderXo(); changed(); };
 });
 $('xoAll').onclick = () => { mix.xb = 7; renderXo(); changed(); };
+// รีเซ็ตเฉพาะส่วน (การลดเกน/คืนค่ากลาง ไม่ทำให้เสียงกระโดดดังเกินค่าเริ่มต้น)
+$('xoReset').onclick = () => { Object.assign(mix, { xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000 }); renderAll(); changed(); };
+$('toneReset').onclick = () => { mix.tone = { b: 0, m: 0, t: 0, bf: 100, mf: 1000, tf: 8000 }; renderAll(); changed(); };
 function renderXo() {
   const xb = mix.xb & 7;
   document.querySelectorAll('.xocard[data-b]').forEach(card => {
