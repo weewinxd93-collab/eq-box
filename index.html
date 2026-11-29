@@ -79,8 +79,11 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .vfader .vf-thumb::after{content:"";position:absolute;left:8px;right:8px;top:8px;height:2px;background:var(--panel)}
 .vfader.drag .vf-thumb{cursor:grabbing;background:var(--acc)}
 .vfader:focus-visible .vf-thumb{box-shadow:0 0 0 3px var(--acc)}
-/* แถบแนวตั้ง: ลากแล้วปรับค่าอย่างเดียว ไม่เลื่อนหน้า */
-.band input{touch-action:none}
+/* ทุกแถบเลื่อน: ต้องจับปุ่มแล้วลากเท่านั้น (สคริปต์จัดการเอง) แตะรางไม่เปลี่ยนค่า กันเสียงดังกระทันหัน */
+input[type=range]{pointer-events:none}
+.band{touch-action:none}                     /* แถบแนวตั้ง: ลากแล้วไม่เลื่อนหน้า */
+label.ctl,.peq-row .f{touch-action:pan-y}    /* แถบแนวนอน: ลากซ้ายขวาปรับค่า ปัดขึ้นลงเลื่อนหน้าได้ */
+input[type=range].rdrag{accent-color:var(--accR)}
 /* ข้อความสถานะที่เปลี่ยนตลอด: บรรทัดเดียวเสมอ ไม่ให้ความสูงหน้าเปลี่ยนไปมา */
 #hdr,#specInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%;flex:0 1 auto}
 header .pill{max-width:46vw}
@@ -161,7 +164,7 @@ header .pill{max-width:46vw}
     <span class="note" id="presetNote"></span>
   </div>
   <canvas id="resp"></canvas>
-  <div class="note">แตะสองครั้งบนกราฟเพื่อเพิ่มจุด PEQ ตรงนั้น · ลากจุดเพื่อเปลี่ยนความถี่และเกน · หมุนล้อเมาส์บนจุดเพื่อเปลี่ยน Q</div>
+  <div class="note">แตะสองครั้งบนกราฟเพื่อเพิ่มจุด PEQ ที่ความถี่นั้น (เกนเริ่ม 0) · ลากจุดเพื่อเปลี่ยนความถี่และเกน · หมุนล้อเมาส์บนจุดเพื่อเปลี่ยน Q</div>
 </section>
 <section>
   <h2>PEQ <button id="peqOn">เปิด</button> <button id="peqAdd">+ เพิ่มจุด</button> <span class="note" id="peqCount"></span></h2>
@@ -933,6 +936,47 @@ $('hpfOn').onclick = () => { mix.hpfOn = !mix.hpfOn; $('hpfOn').classList.toggle
 // แถบเฟดเดอร์ -100..100: ครึ่งล่าง = -60..0 dB, ครึ่งบน = 0..+10 dB (กึ่งกลาง = 0 dB พอดี)
 const faderToDb = p => p <= 0 ? Math.round(p * 0.6 * 2) / 2 : Math.round(p * 0.1 * 2) / 2;
 const dbToFader = db => db <= 0 ? db / 0.6 : db / 0.1;
+// ---------- แถบเลื่อนทุกตัว: ต้องจับปุ่มแล้วลาก ----------
+// แถบถูกตั้ง pointer-events:none จึงไม่รับการแตะตรง ๆ (แตะรางแล้วค่าไม่กระโดด)
+// ที่นี่หาว่านิ้ว/เมาส์จับโดนปุ่มของแถบไหน แล้วเลื่อนค่าตามระยะที่ลาก
+const THUMB = 16, GRAB = 16;   // ขนาดปุ่มโดยประมาณ, ระยะเผื่อจับ (px)
+function rangeGeom(el) {
+  const r = el.getBoundingClientRect(), vert = getComputedStyle(el).writingMode.startsWith('vertical');
+  const min = Number(el.min || 0), max = Number(el.max || 100), f = (Number(el.value) - min) / ((max - min) || 1);
+  const len = (vert ? r.height : r.width) - THUMB;
+  const c = vert ? r.bottom - THUMB / 2 - f * len : r.left + THUMB / 2 + f * len;   // แนวตั้ง: ค่าน้อยอยู่ล่าง
+  return { r, vert, min, max, len, c };
+}
+let rDrag = null;
+document.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  for (const el of document.querySelectorAll('input[type=range]')) {
+    if (el.disabled || !el.offsetParent) continue;
+    const g = rangeGeom(el), x = e.clientX, y = e.clientY;
+    const inCross = g.vert ? (x >= g.r.left - 10 && x <= g.r.right + 10) : (y >= g.r.top - 12 && y <= g.r.bottom + 12);
+    if (!inCross) continue;
+    const along = g.vert ? y : x;
+    if (Math.abs(along - g.c) > GRAB) continue;          // ไม่โดนปุ่ม: ไม่ทำอะไร
+    e.preventDefault();
+    rDrag = { el, g, start: along, v0: Number(el.value), id: e.pointerId };
+    el.classList.add('rdrag');
+    try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
+    return;
+  }
+}, true);
+document.addEventListener('pointermove', e => {
+  if (!rDrag || e.pointerId !== rDrag.id) return;
+  const { el, g } = rDrag, along = g.vert ? e.clientY : e.clientX;
+  const d = (g.vert ? rDrag.start - along : along - rDrag.start) / (g.len || 1) * (g.max - g.min);
+  const before = el.value;
+  el.value = String(Math.max(g.min, Math.min(g.max, rDrag.v0 + d)));   // เบราว์เซอร์ปัดตาม step ให้
+  if (el.value !== before) el.dispatchEvent(new Event('input', { bubbles: true }));
+  e.preventDefault();
+}, true);
+const rEnd = e => { if (rDrag && e.pointerId === rDrag.id) { rDrag.el.classList.remove('rdrag'); rDrag = null; } };
+document.addEventListener('pointerup', rEnd, true);
+document.addEventListener('pointercancel', rEnd, true);
+
 // เฟดเดอร์ Main: ต้องจับปุ่มแล้วลาก แตะรางเฉย ๆ ไม่เปลี่ยนค่า และไม่มีดับเบิลคลิกกลับ 0 dB (กันเสียงกระโดดดัง)
 const fdr = $('fader'), fThumb = fdr.querySelector('.vf-thumb'), fFill = fdr.querySelector('.vf-fill'), fZero = fdr.querySelector('.vf-zero');
 let fPos = 0, fDrag = null;
@@ -1045,7 +1089,7 @@ cv.addEventListener('pointerup', e => {
   if (!dbl || hit(e).i >= 0) return;
   const g = geom();
   if (x < g.padL || y > g.h - g.padB) return;
-  addPeq(fOf(x, g), dbOf(y, g));
+  addPeq(fOf(x, g), 0);   // เกนเริ่มที่ 0 เสมอ (กันเสียงดังขึ้นทันที) ค่อยลากจุดขึ้นลงเอง
 });
 
 // GEQ
