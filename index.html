@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EQ Box Mixer</title>
 <style>
+/* ธีม: มืดเป็นค่าเริ่มต้น · อัตโนมัติ = ตามเครื่อง · เลือกเองได้ด้วย data-theme="light|dark" (ปุ่มที่หัวหน้า) */
 :root{--bg:#101216;--panel:#181b21;--panel2:#20242c;--line:#2c313b;--text:#e7e9ee;--dim:#8d94a3;
---acc:#4fb3ff;--accR:#ff9f43;--ok:#3ecf8e;--warn:#ffcc4d;--bad:#ff5d5d;--knob:#cfd5e1}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f2f3f6;--panel:#fff;--panel2:#f6f7fa;--line:#dde0e6;--text:#1b1e24;--dim:#69707e;--acc:#0a7fd6;--accR:#d66b00;--knob:#3a404c}}
+--acc:#4fb3ff;--accR:#ff9f43;--ok:#3ecf8e;--warn:#ffcc4d;--bad:#ff5d5d;--knob:#cfd5e1;color-scheme:dark}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f2f3f6;--panel:#fff;--panel2:#f6f7fa;--line:#dde0e6;--text:#1b1e24;--dim:#69707e;--acc:#0a7fd6;--accR:#d66b00;--ok:#12955f;--warn:#b7791f;--bad:#d64545;--knob:#3a404c;color-scheme:light}}
+:root[data-theme="light"]{--bg:#f2f3f6;--panel:#fff;--panel2:#f6f7fa;--line:#dde0e6;--text:#1b1e24;--dim:#69707e;--acc:#0a7fd6;--accR:#d66b00;--ok:#12955f;--warn:#b7791f;--bad:#d64545;--knob:#3a404c;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Thai",sans-serif}
 header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
@@ -120,6 +122,7 @@ header .pill{max-width:46vw}
   </div>
   <span id="ipWrap" class="row hide"><button id="connBtn">เชื่อมต่อกล่อง</button><button id="connCom" class="hide" title="ต่อผ่าน Bluetooth Serial หรือสาย USB แทน BLE">พอร์ต COM</button></span>
   <span class="spacer"></span>
+  <button id="themeBtn" title="เปลี่ยนธีมหน้าเว็บ: อัตโนมัติ (ตามเครื่อง) / สว่าง / มืด">ธีม: อัตโนมัติ</button>
   <span class="pill" id="stSrc">ไม่ได้เชื่อมต่อ</span>
   <span class="pill" id="stLink"></span>
 </header>
@@ -207,11 +210,25 @@ header .pill{max-width:46vw}
   </div>
   <div class="note" style="margin-top:8px" id="xoNote"></div>
 </section>
-<section>
-  <h2>TONE</h2>
-  <label class="ctl">เบส 100 <input type="range" id="tb" min="-10" max="10" step="0.5"><output id="tbV"></output></label>
-  <label class="ctl">กลาง 1k <input type="range" id="tm" min="-10" max="10" step="0.5"><output id="tmV"></output></label>
-  <label class="ctl">แหลม 8k <input type="range" id="tt" min="-10" max="10" step="0.5"><output id="ttV"></output></label>
+<section style="grid-column:1/-1">
+  <h2>TONE (โทนเสียง)</h2>
+  <div class="xo3">
+    <div class="xocard">
+      <div class="xohead"><b>เบส</b><span class="note">ยก/กดเสียงต่ำทั้งหมด</span></div>
+      <label class="ctl">เกน <input type="range" id="tb" min="-10" max="10" step="0.5"><output id="tbV"></output></label>
+      <label class="ctl">ความถี่ <input type="range" id="tbf" min="0" max="1000" step="1"><output id="tbfV"></output></label>
+    </div>
+    <div class="xocard">
+      <div class="xohead"><b>กลาง</b><span class="note">ยก/กดช่วงกลาง</span></div>
+      <label class="ctl">เกน <input type="range" id="tm" min="-10" max="10" step="0.5"><output id="tmV"></output></label>
+      <label class="ctl">ความถี่ <input type="range" id="tmf" min="0" max="1000" step="1"><output id="tmfV"></output></label>
+    </div>
+    <div class="xocard">
+      <div class="xohead"><b>แหลม</b><span class="note">ยก/กดเสียงสูงทั้งหมด</span></div>
+      <label class="ctl">เกน <input type="range" id="tt" min="-10" max="10" step="0.5"><output id="ttV"></output></label>
+      <label class="ctl">ความถี่ <input type="range" id="ttf" min="0" max="1000" step="1"><output id="ttfV"></output></label>
+    </div>
+  </div>
 </section>
 </div>
 
@@ -304,7 +321,7 @@ const EQ = (() => {
   }
 
   function defaults() {
-    return { tone: { b: 0, m: 0, t: 0 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
+    return { tone: { b: 0, m: 0, t: 0, bf: 100, mf: 1000, tf: 8000 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
       geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000 };
   }
   // ตรวจช่วงทุกฟิลด์ (ตรงกับ sanitize()/parseMix ในเฟิร์มแวร์)
@@ -314,7 +331,8 @@ const EQ = (() => {
     const bool = (v, def) => typeof v === 'boolean' ? v : def;
     const tone = (o.tone && typeof o.tone === 'object') ? o.tone : {};
     const m = {
-      tone: { b: num(tone.b, 0, -10, 10), m: num(tone.m, 0, -10, 10), t: num(tone.t, 0, -10, 10) },
+      tone: { b: num(tone.b, 0, -10, 10), m: num(tone.m, 0, -10, 10), t: num(tone.t, 0, -10, 10),
+        bf: num(tone.bf, 100, 30, 300), mf: num(tone.mf, 1000, 300, 5000), tf: num(tone.tf, 8000, 2000, 16000) },
       trim: num(o.trim, 0, -12, 12), hpfOn: bool(o.hpfOn, d.hpfOn), hpf: num(o.hpf, 80, 20, 400),
       peqOn: bool(o.peqOn, d.peqOn), peq: [], geqOn: bool(o.geqOn, d.geqOn),
       range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: bool(o.autoHr, false),
@@ -340,9 +358,9 @@ const EQ = (() => {
     for (let k = 0; k < STAGES; k++) st.push(ID.slice());
     // ช่อง 0 (Low cut เดิม) ว่างไว้ · ครอสโอเวอร์ LR4 (Butterworth Q 0.7071 สองตัวต่อกัน) ตรงกับ eq_dsp.h
     const q7 = f32(0.7071);
-    st[1] = coef('ls', 100, m.tone.b, f32(0.7), fs); cen[1] = 100;
-    st[2] = coef('pk', 1000, m.tone.m, f32(0.7), fs); cen[2] = 1000;
-    st[3] = coef('hs', 8000, m.tone.t, f32(0.7), fs); cen[3] = 8000;
+    st[1] = coef('ls', m.tone.bf, m.tone.b, f32(0.7), fs); cen[1] = m.tone.bf;
+    st[2] = coef('pk', m.tone.mf, m.tone.m, f32(0.7), fs); cen[2] = m.tone.mf;
+    st[3] = coef('hs', m.tone.tf, m.tone.t, f32(0.7), fs); cen[3] = m.tone.tf;
     if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => { st[4 + i] = coef(p.t, p.f, p.g, p.q, fs); cen[4 + i] = p.f; });
     if (m.geqOn) for (let i = 0; i < NB; i++) {
       st[SHARED + i] = coef('pk', GEQ_F[i], m.gl[i], f32(4.32), fs);
@@ -998,6 +1016,33 @@ const renders = [
   bindRange('tm', () => mix.tone.m, v => mix.tone.m = v, v => fmtDb(v) + ' dB'),
   bindRange('tt', () => mix.tone.t, v => mix.tone.t = v, v => fmtDb(v) + ' dB'),
 ];
+// ---------- ธีม: อัตโนมัติ / สว่าง / มืด (จำไว้ในเครื่องนี้) ----------
+const THEMES = ['auto', 'light', 'dark'], THEME_NAME = { auto: 'อัตโนมัติ', light: 'สว่าง', dark: 'มืด' };
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  $('themeBtn').textContent = 'ธีม: ' + THEME_NAME[t];
+  store.set('eqtheme', t);
+  draw(); drawSpec(); renderGeq();   // กราฟและแถบ GEQ อ่านสีจากธีม ต้องวาดใหม่
+}
+$('themeBtn').onclick = () => {
+  const cur = store.get('eqtheme') || 'auto';
+  applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
+};
+matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if ((store.get('eqtheme') || 'auto') === 'auto') { draw(); drawSpec(); renderGeq(); } });
+
+// ความถี่ของ TONE (แถบแบบ log)
+const TONE_F = { tbf: ['bf', 30, 300], tmf: ['mf', 300, 5000], ttf: ['tf', 2000, 16000] };
+Object.entries(TONE_F).forEach(([id, [k, lo, hi]]) => {
+  $(id).oninput = () => {
+    let v = logVal($(id).value / 1000, lo, hi); v = v >= 1000 ? Math.round(v / 10) * 10 : Math.round(v);
+    mix.tone[k] = v; $(id + 'V').textContent = fmtHz(v); changed();
+  };
+});
+renders.push(() => Object.entries(TONE_F).forEach(([id, [k, lo, hi]]) => {
+  if (rDrag?.el !== $(id)) $(id).value = Math.round(logPos(mix.tone[k], lo, hi) * 1000);
+  $(id + 'V').textContent = fmtHz(mix.tone[k]);
+}));
+
 // ครอสโอเวอร์ทดสอบลำโพง: 3 ช่อง เปิด/ตัดได้อิสระ + ช่วงความถี่ของแต่ละช่อง (แถบแบบ log)
 const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + ' kHz' : Math.round(f) + ' Hz';
 const XO_SL = {   // id: [ฟิลด์, ต่ำสุด, สูงสุด]
@@ -1012,13 +1057,13 @@ Object.entries(XO_SL).forEach(([id, [k, lo, hi]]) => {
     renderXo(); changed();
   };
 });
-document.querySelectorAll('.xocard').forEach(card => {
+document.querySelectorAll('.xocard[data-b]').forEach(card => {
   card.querySelector('.xotog').onclick = () => { mix.xb = (mix.xb ^ (1 << Number(card.dataset.b))) & 7; renderXo(); changed(); };
 });
 $('xoAll').onclick = () => { mix.xb = 7; renderXo(); changed(); };
 function renderXo() {
   const xb = mix.xb & 7;
-  document.querySelectorAll('.xocard').forEach(card => {
+  document.querySelectorAll('.xocard[data-b]').forEach(card => {
     const on = (xb >> Number(card.dataset.b)) & 1, t = card.querySelector('.xotog');
     card.classList.toggle('off', !on); t.classList.toggle('on', !!on); t.textContent = on ? 'เปิด' : 'ตัดเสียง';
   });
@@ -1315,7 +1360,7 @@ $('eqReset').onclick = () => {
     btn.textContent = 'รีเซ็ต EQ'; btn.classList.remove('on');
   } else {
     eqUndo = JSON.parse(JSON.stringify(mix));
-    mix.tone = { b: 0, m: 0, t: 0 };
+    mix.tone = { b: 0, m: 0, t: 0, bf: 100, mf: 1000, tf: 8000 };
     mix.hpfOn = false;
     mix.peq = [];                    // เริ่มใหม่หมด: ลบจุด PEQ ทั้งหมด
     mix.xb = 7;                      // ครอสโอเวอร์กลับเป็นเปิดครบ
@@ -1334,6 +1379,7 @@ function renderAll() {
 
 renderAll();
 setSpecMode(specMode);
+applyTheme(THEMES.indexOf(store.get('eqtheme')) >= 0 ? store.get('eqtheme') : 'auto');
 presetRefresh();
 setMode('pc');
 autoConnect();
