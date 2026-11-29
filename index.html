@@ -1176,6 +1176,7 @@ window.addEventListener('resize', drawSpec);
 // ---------- อัปเดตทุกครั้งที่ค่าเปลี่ยน ----------
 let drawPending = false;
 function changed(send = true) {
+  if (send && typeof abHold !== 'undefined' && abHold && eqKey(mix) !== abSnap) abSet(false);   // เปลี่ยน EQ ระหว่างฟังต้นฉบับ = กลับมาฟังเสียงที่ปรับทันที
   store.set('eqmix', JSON.stringify(mix));
   pushAudio();
   if (send) scheduleSend();
@@ -1597,10 +1598,12 @@ document.querySelectorAll('.pslot .pname').forEach(b => b.onclick = () => {
 });
 
 // ---------- A/B: กด = ฟังต้นฉบับ (กล่องชดเชยความดังให้เท่ากัน) กดอีกครั้ง = กลับ · ปิดเองเมื่อสลับแอป/ล็อกส่วนนี้ ----------
-let abHold = false, abKeep = 0;
+var abHold = false, abKeep = 0, abSnap = '';   // var: ใช้ได้ตั้งแต่โหลดหน้า (changed() อ้างถึงก่อนถึงบรรทัดนี้ได้)
+// ส่วนที่เป็น EQ (ไม่รวม Main/Mute/Mono/บาลานซ์ ซึ่งปรับได้ระหว่างฟังต้นฉบับ)
+const eqKey = m => JSON.stringify(Object.assign({}, m, { fader: 0, mute: false, mono: false, bal: 0 }));
 async function abSet(on) {
   if (on === abHold) return;
-  abHold = on; $('abBtn').classList.toggle('on', on);
+  abHold = on; $('abBtn').classList.toggle('on', on); if (on) abSnap = eqKey(mix);
   $('abBtn').textContent = on ? 'กำลังฟังต้นฉบับ (กดเพื่อกลับ)' : 'A/B ฟังต้นฉบับ';
   clearInterval(abKeep); abKeep = 0;
   if (!link.port) { if (on) presetNote('ต่อกล่องก่อนจึงใช้ A/B ได้'); return; }
