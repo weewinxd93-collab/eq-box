@@ -216,8 +216,6 @@ header .pill{max-width:46vw}
     <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
     <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
     <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
-    <button id="pExport" title="บันทึกค่าที่มิกซ์อยู่เป็นไฟล์ในเครื่องนี้ (เก็บได้ไม่จำกัด ส่งต่อได้)">⬇ บันทึกเป็นไฟล์</button>
-    <button id="pImport" title="เปิดไฟล์ค่าที่เคยบันทึก (Main/Mute คงเดิม)">⬆ เปิดไฟล์</button><input type="file" id="pFile" accept=".json,application/json" hidden>
     <span class="note" id="presetNote"></span>
   </div>
   <canvas id="resp"></canvas>
@@ -1555,29 +1553,6 @@ $('toneLvl').oninput = () => {
 };
 renderTone();
 
-// ---------- สำรองค่าเป็นไฟล์ / เปิดไฟล์ ----------
-$('pExport').onclick = () => {
-  const d = new Date(), pad = v => String(v).padStart(2, '0');
-  const name = 'eqbox-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
-  const blob = new Blob([JSON.stringify({ app: 'EQ-Box', ver: 1, saved: d.toISOString(), mix }, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  presetNote('บันทึกไฟล์ ' + name + ' แล้ว (อยู่ในโฟลเดอร์ดาวน์โหลด)');
-};
-$('pImport').onclick = () => $('pFile').click();
-$('pFile').onchange = async () => {
-  const f = $('pFile').files[0]; $('pFile').value = '';
-  if (!f) return;
-  try {
-    if (f.size > 200000) throw new Error('big');
-    const j = JSON.parse(await f.text()), src = j && typeof j === 'object' && j.mix ? j.mix : j;
-    if (!src || typeof src !== 'object') throw new Error('bad');
-    const m = EQ.sanitize(src);
-    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal;   // Main/Mute/Mono/บาลานซ์ คงเดิม
-    mix = m; $('peqList').innerHTML = ''; renderAll(); changed();
-    presetNote('เปิดไฟล์ ' + f.name + ' แล้ว (Main ไม่เปลี่ยน)');
-  } catch (e) { presetNote('เปิดไฟล์ไม่ได้: ไม่ใช่ไฟล์ค่าของ EQ Box'); }
-};
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
 // ---------- ค่าที่บันทึก 3 ช่อง ----------
