@@ -416,9 +416,10 @@ const EQ = (() => {
       this.preC = this.preT = 1; this.postC = this.postT = 0; this.outC = this.outT = 1;
       this.xc = [ID.slice(), ID.slice(), ID.slice(), ID.slice()]; this.xs = [new Array(16).fill(0), new Array(16).fill(0)];
       this.xgC = [1, 1, 1]; this.xgT = [1, 1, 1]; this.xon = false; this.xact = false;
-      this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)
+      this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)  lrelK/ld = ปล่อยแบบ d = 1 - เกน
+      this.lrelK = f32(Math.exp(-1 / (fs * 0.080))); this.ld = 0;
       // ลิมิตเตอร์มองล่วงหน้า 64 ตัวอย่าง (ตรงกับ kLook ใน eq_dsp.h)
-      this.LOOK = 64; this.HOLD = 768; this.lneed = new Float32Array(768).fill(1); this.hi = 0; this.lenv = new Float32Array(64).fill(1);
+      this.LOOK = 64; this.HOLD = 768; this.dqv = new Float32Array(768); this.dqt = new Uint16Array(768); this.dqh = 0; this.dqn = 0; this.lt = 0; this.lenv = new Float32Array(64).fill(1);
       this.ldl = new Float32Array(64); this.ldr = new Float32Array(64); this.wmin = 1; this.li = 0;
     }
     setTargets(T) {
@@ -481,26 +482,31 @@ const EQ = (() => {
       }
       const postN = this.step(this.postC, this.postT), outN = this.step(this.outC, this.outT);
       Proc.ramp(L, R, this.postC * this.outC, postN * outN); this.postC = postN; this.outC = outN;
-      // ลิมิตเตอร์ปลายทาง: กดทันทีเมื่อพีกเกินเพดาน ปล่อย ~80 ms
-      // แบบมองล่วงหน้า: หน่วง LOOK-1 ตัวอย่าง ไล่เกนลงเป็นเส้นตรงแทนการกระชาก (ตรงกับ eq_dsp.h)
-      const thr = f32(this.limit * 0.97), rel = this.lrel, K = this.LOOK, nd_ = this.lneed, ev = this.lenv, dl = this.ldl, dr = this.ldr;
-      let g = this.lgain, gmin = 1, sum = 0, wmin = this.wmin, li = this.li, hi = this.hi; const H = this.HOLD;
+      // ลิมิตเตอร์ปลายทางแบบมองล่วงหน้า + ค้าง (ตรงกับ eq_dsp.h ทุกขั้น): หน่วง LOOK-1 ตัวอย่าง ไล่เกนลงเป็นเส้นตรง ปล่อย ~80 ms
+      const thr = f32(this.limit * 0.97), relK = this.lrelK, K = this.LOOK, ev = this.lenv, dl = this.ldl, dr = this.ldr, dqv = this.dqv, dqt = this.dqt;
+      let d = this.ld, gmin = 1, sum = 0, li = this.li, dqh = this.dqh, dqn = this.dqn, lt = this.lt; const H = this.HOLD;
       for (let k = 0; k < K; k++) sum = f32(sum + ev[k]);
       for (let i = 0; i < BLOCK; i++) {
         const pk = Math.max(Math.abs(L[i]), Math.abs(R[i])), nd = pk > thr ? f32(thr / pk) : 1;
-        const old = nd_[hi]; nd_[hi] = nd; hi = hi + 1 < H ? hi + 1 : 0;
-        if (nd <= wmin) wmin = nd;
-        else if (old <= wmin) { let m = 1; for (let k = 0; k < H; k++) if (nd_[k] < m) m = nd_[k]; wmin = m; }
-        sum = f32(sum + wmin - ev[li]); ev[li] = wmin;
-        const avg = f32(sum / K), r = f32(g + (1 - g) * rel);
-        g = avg < r ? avg : r;
+        // คิวเรียงค่า: ค่าน้อยสุดในหน้าต่าง H ตัวอย่าง เวลาคงที่ (ตรงกับ eq_dsp.h)
+        while (dqn > 0) { let b = dqh + dqn - 1; if (b >= H) b -= H; if (dqv[b] >= nd) dqn--; else break; }
+        { let b = dqh + dqn; if (b >= H) b -= H; dqv[b] = nd; dqt[b] = lt; dqn++; }
+        while (((lt - dqt[dqh]) & 0xffff) >= H) { dqh = dqh + 1 < H ? dqh + 1 : 0; dqn--; }
+        const wmin = dqv[dqh];
+        lt = (lt + 1) & 0xffff;
+        sum = f32(sum + f32(wmin - ev[li])); ev[li] = wmin;
+        const da = f32(1 - f32(sum / K)), dr_ = f32(d * relK);   // ลดตามที่ต้องการ / ปล่อยช้า ๆ (เก็บเป็น d = 1 - เกน)
+        d = da > dr_ ? da : dr_;
+        let g = f32(1 - d);
         const ri = li + 1 < K ? li + 1 : 0, yl = dl[ri], yr = dr[ri];
         dl[li] = L[i]; dr[li] = R[i];
+        const po = Math.max(Math.abs(yl), Math.abs(yr));   // ด่านสุดท้าย: ตัวอย่างที่ออกห้ามเกินเพดาน
+        if (f32(po * g) > thr) g = f32(thr / po);
         L[i] = yl * g; R[i] = yr * g; li = ri;
         if (g < gmin) gmin = g;
       }
-      this.wmin = wmin; this.li = li; this.hi = hi;
-      this.lgain = g > 0.99999 ? 1 : g; if (gmin < this.lgrMin) this.lgrMin = gmin;
+      this.li = li; this.dqh = dqh; this.dqn = dqn; this.lt = lt;
+      if (d < 1e-5) d = 0;  this.ld = d; this.lgain = f32(1 - d); if (gmin < this.lgrMin) this.lgrMin = gmin;
     }
     process(L, R) {   // ความยาวใด ๆ ที่เป็นพหุคูณของ 128
       for (let o = 0; o + BLOCK <= L.length; o += BLOCK) this.block(L.subarray(o, o + BLOCK), R.subarray(o, o + BLOCK));
@@ -570,7 +576,7 @@ function setMode(m) {
   $('ipWrap').classList.toggle('hide', m !== 'box');
   clearSpectrum();
   if (m === 'box') {
-    if (link.port) { getCeil().then(() => { sendNow(); pollStatus(); }); }
+    if (link.port) { getCeil().then(() => pullFromBox()).then(() => pollStatus()); }
     else { setLink(false, 'ยังไม่ได้เชื่อมต่อกล่อง'); $('stSrc').textContent = 'ไม่ได้เชื่อมต่อ'; $('stSrc').className = 'pill'; }
   }
   else { $('stSrc').textContent = 'โหมดทดสอบบนคอม'; $('stSrc').className = 'pill'; $('stLink').textContent = ''; $('stLink').className = 'pill hide'; }
@@ -635,7 +641,8 @@ async function afterConnect() {
   await getCeil();
   await request('!spec on', '@ok spec');
   presetRefresh();
-  sendNow(); pollStatus();
+  await pullFromBox();   // ใช้ค่าในกล่อง ไม่ส่งค่าที่หน้าเว็บจำไว้ทับ (กันค่าเก่า/ค่าดังจากเครื่องอื่น)
+  pollStatus();
 }
 // ---- BLE ----
 function onBleGone() { if (link.kind === 'ble') disconnectBox('การเชื่อมต่อกับกล่องหลุด'); }
@@ -796,7 +803,17 @@ function showCeil() {
 }
 // ลดเพดานต่ำกว่า Main: ดึง Main ลงตาม (เบาลงเท่านั้น)  เพิ่มเพดาน: Main คงเดิม
 function applyCap() { if (mix.fader > capDb()) { mix.fader = capDb(); renderAll(); changed(); } }
-async function getCeil() {
+// ตอนเชื่อมต่อ: โหลดค่าที่ใช้อยู่ในกล่องมาแสดง (กล่องเป็นตัวจริงเสมอ) ไม่ส่งค่าที่หน้าเว็บจำไว้ไปทับ
+async function pullFromBox() {
+  const r = await request('!get', '@mix');
+  let m = null;
+  if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} }
+  if (!m) { $('boxNote').textContent = 'อ่านค่าจากกล่องไม่สำเร็จ · หน้าเว็บจะไม่ส่งค่าเข้ากล่องจนกว่าจะปรับเอง'; return false; }
+  clearTimeout(sendTimer); sendTimer = 0; dirty = false;   // ยกเลิกค่าที่รอส่งค้างอยู่
+  mix = m; $('peqList').innerHTML = ''; renderAll(); changed(false);
+  $('boxNote').textContent = 'โหลดค่าจากกล่องแล้ว (หน้าจอนี้แสดงค่าที่กล่องใช้อยู่จริง)';
+  return true;
+}async function getCeil() {
   const r = await request('!ceil?', '@ceil');
   if (r !== null && r !== '' && isFinite(Number(r))) { ceilDb = Number(r); showCeil(); applyCap(); }
 }
