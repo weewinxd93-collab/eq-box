@@ -82,6 +82,13 @@ static void gattsCb(esp_gatts_cb_event_t e, esp_gatt_if_t ifc, esp_ble_gatts_cb_
       break;
     case ESP_GATTS_CONNECT_EVT:
       connId = p->connect.conn_id; mtu = 23; notifyOn = false; connChanged = true;
+      {  // ขอให้มือถือคุยห่างขึ้น (30–50 ms) และรอ 6 วินาทีก่อนตัดว่าหลุด
+         // วิทยุตัวเดียวต้องแบ่งเวลาให้เพลง (A2DP) ด้วย: ค่าเดิมของมือถือถี่/รอสั้น → BLE หลุดบ่อยระหว่างเล่นเพลง
+        esp_ble_conn_update_params_t cp = {};
+        memcpy(cp.bda, p->connect.remote_bda, sizeof(esp_bd_addr_t));
+        cp.min_int = 0x18; cp.max_int = 0x28; cp.latency = 0; cp.timeout = 600;   // หน่วย 1.25 ms / 10 ms
+        esp_ble_gap_update_conn_params(&cp);
+      }
       break;
     case ESP_GATTS_DISCONNECT_EVT:
       connId = 0xFFFF; notifyOn = false; connChanged = true;
