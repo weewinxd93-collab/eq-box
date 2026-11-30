@@ -99,6 +99,8 @@ struct Mix {
   float mlo = 250, mhi = 3000;   // ช่องกลาง: ตัดล่าง mlo ถึงตัดบน mhi (ตั้งอิสระจากช่องอื่น)
   bool mono = false;             // true = รวมซ้าย+ขวาเป็นเสียงเดียว (ค่าเฉลี่ย ไม่ดังขึ้น)
   float bal = 0;                 // บาลานซ์ dB -12..+12: บวก = ลดฝั่งซ้าย (ขวาเด่น) · ลบ = ลดฝั่งขวา · ไม่เพิ่มเสียงฝั่งใดเลย
+  bool bassOn = true;            // คุมเบสอัตโนมัติ: เบส (<150 Hz) ดังเกิน bassThr → กดเฉพาะเบสลง (กันลำโพง/หูฟังเสียหายเมื่อเจอเพลงเบสหนัก)
+  float bassThr = -10;           // ระดับเบสสูงสุด dBFS (-30..0) วัดที่ขาออกก่อนลิมิตเตอร์
   // หมายเหตุ: trim และ hpf ยังอยู่เพื่อให้อ่าน JSON เก่าได้ แต่ไม่มีผลกับเสียงแล้ว (ถอดออกจากหน้าเว็บ)
 };
 
@@ -128,6 +130,7 @@ inline void sanitize(Mix& m) {
   }
   m.fader = clampf(m.fader, -60, 10);
   m.bal = clampf(m.bal, -12, 12);
+  m.bassThr = clampf(m.bassThr, -30, 0);
 }
 
 // ค่าเป้าหมายที่ส่งให้ DSP (คำนวณนอกเธรดเสียง)
@@ -143,6 +146,8 @@ struct Targets {
   bool xon;           // false = เปิดครบ ผ่านตรง
   float mono;         // 0 = สเตอริโอ, 1 = รวมเป็นโมโน
   float balL, balR;   // เกนบาลานซ์ (<= 1 เสมอ)
+  bool bassOn;        // คุมเบสอัตโนมัติ
+  float bassThr;      // ระดับเบสสูงสุด dBFS
 };
 
 inline bool isIdentity(const Coef& c) {
@@ -236,6 +241,7 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   T.mono = m.mono ? 1.0f : 0.0f;
   T.balL = m.bal > 0 ? dbToLin(-m.bal) : 1.0f;   // ลดอย่างเดียว ไม่เคยเกิน 1
   T.balR = m.bal < 0 ? dbToLin(m.bal) : 1.0f;
+  T.bassOn = m.bassOn; T.bassThr = m.bassThr;
 }
 
 // ---- ตัวประมวลผลแบบบล็อก (รันในเธรดเสียง) ----
@@ -250,6 +256,12 @@ class Processor {
     }
     preC_ = preT_ = 1; postC_ = postT_ = 0; outC_ = outT_ = 0;
     monoC_ = monoT_ = 0; blC_ = blT_ = brC_ = brT_ = 1;
+    // คุมเบส: ตัววัดเบส (LP 150 Hz) + low-shelf 150 Hz ที่ปรับเกนตามความดังเบส
+    bgLp_ = coef(LP, 150.0f, 0, 0.7071f, fs); bgLpS_[0] = bgLpS_[1] = 0;
+    bgCoef_ = kIdentity; memset(bgS_, 0, sizeof(bgS_)); bgGr_ = 0; bgGrMin_ = 0;
+    bgAtk_ = 1.0f - expf(-(float)kBlock / (fs * 0.010f));   // กดลงเร็ว ~10 ms
+    bgRel_ = 1.0f - expf(-(float)kBlock / (fs * 0.300f));   // ปล่อยกลับช้า ~300 ms
+    bgFs_ = fs;
     lgain_ = 1; lgrMin_ = 1;
     for (int k = 0; k < kLook; k++) { lenv_[k] = 1.0f; ldl_[k] = ldr_[k] = 0; }
     dqh_ = 0; dqn_ = 0; lt_ = 0; li_ = 0;
@@ -265,6 +277,7 @@ class Processor {
     }
     preT_ = T.pre; postT_ = T.post;
     monoT_ = T.mono; blT_ = T.balL; brT_ = T.balR;
+    bgOn_ = T.bassOn; bgThr_ = T.bassThr;
     // ครอสโอเวอร์: เริ่มทำงานจากสถานะ "เปิดครบ" แล้วค่อย ๆ ไล่เกนไปหาเป้า (ไม่มีเสียงป๊อก)
     memcpy(xc_, T.xc, sizeof(xc_));
     for (int i = 0; i < 3; i++) xgT_[i] = T.xg[i];
@@ -355,6 +368,31 @@ class Processor {
     if (blC_ == 1.0f && blN == 1.0f && brC_ == 1.0f && brN == 1.0f) ramp(L, R, a0, a1);   // ตรงกลาง: เหมือนเดิมทุกบิต
     else ramp2(L, R, a0 * blC_, a1 * blN, a0 * brC_, a1 * brN);
     postC_ = postN; outC_ = outN; fadeT_ = fN; blC_ = blN; brC_ = brN;
+    // 4.5) คุมเบสอัตโนมัติ (dynamic low-shelf): วัดพีกของเบส (<150 Hz) ในบล็อกนี้ ถ้าเกิน bgThr_ → ลดเกน shelf 150 Hz
+    //      อัตราส่วน 8:1 ลดได้สูงสุด 15 dB · ไม่ได้กด = ตัวกรอง identity ไม่แตะเสียงเลย (ผ่านตรงทุกบิต)
+    if (bgOn_ || bgGr_ < -0.001f) {
+      float pk = 0, s1 = bgLpS_[0], s2 = bgLpS_[1];
+      const Coef& c = bgLp_;
+      for (int i = 0; i < kBlock; i++) {
+        const float x = 0.5f * (L[i] + R[i]), y = c.b0 * x + s1;
+        s1 = c.b1 * x - c.a1 * y + s2; s2 = c.b2 * x - c.a2 * y;
+        const float a = fabsf(y); if (a > pk) pk = a;
+      }
+      if (fabsf(s1) < 1e-20f) s1 = 0; if (fabsf(s2) < 1e-20f) s2 = 0;
+      bgLpS_[0] = s1; bgLpS_[1] = s2;
+      const float lvl = 20.0f * log10f(pk > 1e-6f ? pk : 1e-6f);
+      float tgt = bgOn_ && lvl > bgThr_ ? -(lvl - bgThr_) * (1.0f - 1.0f / 8.0f) : 0.0f;
+      if (tgt < -15.0f) tgt = -15.0f;
+      bgGr_ += (tgt - bgGr_) * (tgt < bgGr_ ? bgAtk_ : bgRel_);
+      if (bgGr_ > -0.001f && tgt == 0.0f) bgGr_ = 0;
+      const Coef c0 = bgCoef_;
+      bgCoef_ = bgGr_ < 0 ? coef(LS, 150.0f, bgGr_, 0.7071f, bgFs_) : kIdentity;
+      if (!(isIdentity(c0) && isIdentity(bgCoef_))) {
+        biquadRamp(c0, bgCoef_, L, bgS_[0]); biquadRamp(c0, bgCoef_, R, bgS_[1]);
+      }
+      if (isIdentity(bgCoef_)) memset(bgS_, 0, sizeof(bgS_));
+      if (bgGr_ < bgGrMin_) bgGrMin_ = bgGr_;
+    }
     // 5) ลิมิตเตอร์ปลายทางแบบมองล่วงหน้า (look-ahead ~1.4 ms):
     //    หน่วงเสียง kLook-1 ตัวอย่าง แล้วไล่เกนลงเป็นเส้นตรงให้ถึงระดับที่ต้องการพอดีตอนพีกออกมา
     //    (ไม่กระชากทันทีแบบเดิม ซึ่งตัดรูปคลื่นจนได้ยินเป็นเสียงแคร็ก) แล้วค่อย ๆ ปล่อย (~80 ms)
@@ -398,6 +436,8 @@ class Processor {
   }
   // ลิมิตเตอร์ลดเสียงมากสุดกี่ dB ตั้งแต่อ่านครั้งก่อน (0 = ไม่ได้ทำงาน) แล้วรีเซ็ต
   float limiterGain() const { return lgain_; }   // สำหรับ !selftest
+  // คุมเบสลดเบสมากสุดกี่ dB ตั้งแต่อ่านครั้งก่อน (0 = ไม่ได้กด) แล้วรีเซ็ต
+  float takeBassDb() { float v = bgGrMin_; bgGrMin_ = bgGr_; return v; }
   float takeLimiterDb() { float v = 20.0f * log10f(lgrMin_ > 1e-6f ? lgrMin_ : 1e-6f); lgrMin_ = 1.0f; return v; }
 
   // แปลงกลับ int16 แบบ saturate ไม่ให้เกินเพดาน
@@ -476,6 +516,8 @@ class Processor {
   float preC_ = 1, preT_ = 1, postC_ = 0, postT_ = 0, outC_ = 0, outT_ = 0, limit_ = 1;
   float fadeT_ = 1, fadeInc_ = 0;
   float monoC_ = 0, monoT_ = 0, blC_ = 1, blT_ = 1, brC_ = 1, brT_ = 1;   // Mono / บาลานซ์
+  bool bgOn_ = true; float bgThr_ = -10, bgGr_ = 0, bgGrMin_ = 0, bgAtk_ = 0.2f, bgRel_ = 0.01f, bgFs_ = 44100;   // คุมเบส
+  Coef bgLp_ = kIdentity, bgCoef_ = kIdentity; float bgLpS_[2] = {0, 0}, bgS_[2][2] = {{0, 0}, {0, 0}};
   float lgain_ = 1, lgrMin_ = 1, lrel_ = 0.0003f;   // ลิมิตเตอร์
   float lrelK_ = 0.9997f, ld_ = 0;                   // ld_ = 1 - เกนปัจจุบัน
   static const int kLook = 64;                       // มองล่วงหน้า 64 ตัวอย่าง (หน่วง 63 = 1.4 ms ที่ 44.1 kHz)
