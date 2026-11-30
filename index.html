@@ -212,7 +212,7 @@ header .pill{max-width:46vw}
   <h2>การตอบสนองรวม
     <span class="legend"><b style="background:var(--acc)"></b>L<b style="background:var(--accR)"></b>R</span>
     <button id="peqAdd2" title="เพิ่มจุด PEQ (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด PEQ</button>
-    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button> <button id="abBtn" title="กด = ฟังเสียงต้นฉบับ (ไม่ผ่าน EQ) ความดังเท่ากัน · กดอีกครั้ง = กลับเป็นเสียงที่ปรับ">A/B ฟังต้นฉบับ</button>
+    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button> <button id="abBtn" title="กด = ฟังเสียงต้นฉบับตามที่เข้ามาจริง (ปิด EQ ทั้งหมด ไม่ปรับความดัง) · กดอีกครั้ง หรือปรับ EQ = กลับเป็นเสียงที่ปรับ">A/B ฟังต้นฉบับ</button>
     <span class="spacer"></span>
     <button id="hrBtn" title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
     <span id="hdr">Headroom 0.0 dB</span>
@@ -682,7 +682,9 @@ async function linkSend(text) {
   const data = new TextEncoder().encode(text);
   if (link.kind === 'serial') return link.writer.write(data);
   if (link.kind === 'ble') {
-    const n = Math.max(20, link.mtu - 3);          // แบ่งก้อนตาม MTU ที่กล่องแจ้ง (@mtu)
+    // แบ่งก้อนตาม MTU ที่กล่องแจ้ง (@mtu) แต่ไม่เกิน 180 ไบต์: ช่องรับของกล่องยาวได้สูงสุด 512 ไบต์ต่อครั้ง
+    // (เดิมส่งก้อนละ ~514 → PEQ 4 จุดขึ้นไป ข้อความเกิน 512 กล่องปฏิเสธทั้งก้อน ลากแล้วเสียงไม่เปลี่ยน)
+    const n = Math.max(20, Math.min(link.mtu - 3, 180));
     for (let o = 0; o < data.length; o += n) await link.rx.writeValueWithResponse(data.slice(o, o + n));
   }
 }
