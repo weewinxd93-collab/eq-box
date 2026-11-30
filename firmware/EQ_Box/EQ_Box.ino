@@ -271,40 +271,49 @@ static float numOr(JsonVariantConst v, float def) {
 }
 static bool boolOr(JsonVariantConst v, bool def) { return v.is<bool>() ? v.as<bool>() : def; }
 
-static bool parseMix(const char* body, size_t len, eq::Mix& out) {
+// base = ค่าที่ใช้เมื่อ JSON ไม่มีฟิลด์นั้น: !mix ใช้ค่าเริ่มต้น (ส่งมาครบชุด) · !mixp ใช้ค่าปัจจุบัน (ส่งมาเฉพาะที่เปลี่ยน)
+// gl/gr รับได้ทั้งอาร์เรย์ครบ 31 ช่อง หรือออบเจกต์เฉพาะช่องที่เปลี่ยน เช่น {"5":3.5}
+static void geqPatch(JsonVariantConst v, float* dst) {
+  if (v.is<JsonArrayConst>()) { JsonArrayConst a = v; for (int i = 0; i < eq::kGeqBands; i++) dst[i] = numOr(a[i], dst[i]); }
+  else if (v.is<JsonObjectConst>()) for (JsonPairConst kv : v.as<JsonObjectConst>()) {
+    const int i = atoi(kv.key().c_str()); if (i >= 0 && i < eq::kGeqBands) dst[i] = numOr(kv.value(), dst[i]);
+  }
+}
+static bool parseMix(const char* body, size_t len, eq::Mix& out, const eq::Mix& base = eq::Mix()) {
   if (len == 0 || len > MAX_LINE) return false;
   JsonDocument doc;
   if (deserializeJson(doc, body, len, DeserializationOption::NestingLimit(4))) return false;
   if (!doc.is<JsonObject>()) return false;
-  eq::Mix m;
+  eq::Mix m = base;
   JsonObjectConst o = doc.as<JsonObjectConst>();
   JsonObjectConst tone = o["tone"];
-  m.tb = numOr(tone["b"], 0); m.tm = numOr(tone["m"], 0); m.tt = numOr(tone["t"], 0);
-  m.tbf = numOr(tone["bf"], 100); m.tmf = numOr(tone["mf"], 1000); m.ttf = numOr(tone["tf"], 8000);
-  m.trim = numOr(o["trim"], 0);
-  m.hpfOn = boolOr(o["hpfOn"], false); m.hpf = numOr(o["hpf"], 80);
-  m.peqOn = boolOr(o["peqOn"], true);
-  m.nPeq = 0;
-  for (JsonVariantConst p : o["peq"].as<JsonArrayConst>()) {
-    if (m.nPeq >= eq::kPeqMax) break;
-    int t = eq::typeFromName(p["t"].as<const char*>());
-    if (t < 0) continue;
-    eq::PeqPoint& q = m.peq[m.nPeq++];
-    q.t = t; q.f = numOr(p["f"], 1000); q.g = numOr(p["g"], 0); q.q = numOr(p["q"], 0.7f);
+  m.tb = numOr(tone["b"], m.tb); m.tm = numOr(tone["m"], m.tm); m.tt = numOr(tone["t"], m.tt);
+  m.tbf = numOr(tone["bf"], m.tbf); m.tmf = numOr(tone["mf"], m.tmf); m.ttf = numOr(tone["tf"], m.ttf);
+  m.trim = numOr(o["trim"], m.trim);
+  m.hpfOn = boolOr(o["hpfOn"], m.hpfOn); m.hpf = numOr(o["hpf"], m.hpf);
+  m.peqOn = boolOr(o["peqOn"], m.peqOn);
+  if (o["peq"].is<JsonArrayConst>()) {   // มี peq = แทนทั้งรายการ
+    m.nPeq = 0;
+    for (JsonVariantConst p : o["peq"].as<JsonArrayConst>()) {
+      if (m.nPeq >= eq::kPeqMax) break;
+      int t = eq::typeFromName(p["t"].as<const char*>());
+      if (t < 0) continue;
+      eq::PeqPoint& q = m.peq[m.nPeq++];
+      q.t = t; q.f = numOr(p["f"], 1000); q.g = numOr(p["g"], 0); q.q = numOr(p["q"], 0.7f);
+    }
   }
-  m.geqOn = boolOr(o["geqOn"], true);
-  m.range = (int)numOr(o["range"], 12);
-  JsonArrayConst gl = o["gl"], gr = o["gr"];
-  for (int i = 0; i < eq::kGeqBands; i++) { m.gl[i] = numOr(gl[i], 0); m.gr[i] = numOr(gr[i], 0); }
-  m.fader = numOr(o["fader"], 0);
-  m.mute = boolOr(o["mute"], false);
-  m.autoHr = boolOr(o["autoHr"], false);
-  m.xb = (uint8_t)((int)numOr(o["xb"], 7) & 7);
-  m.xlo = numOr(o["xlo"], 250); m.xhi = numOr(o["xhi"], 3000);
-  m.mlo = numOr(o["mlo"], 250); m.mhi = numOr(o["mhi"], 3000);
-  m.mono = boolOr(o["mono"], false); m.bal = numOr(o["bal"], 0);
-  m.bassOn = boolOr(o["bassOn"], true); m.bassThr = numOr(o["bassThr"], -10);
-  m.subOn = boolOr(o["subOn"], false); m.agcOn = boolOr(o["agcOn"], false);
+  m.geqOn = boolOr(o["geqOn"], m.geqOn);
+  m.range = (int)numOr(o["range"], (float)m.range);
+  geqPatch(o["gl"], m.gl); geqPatch(o["gr"], m.gr);
+  m.fader = numOr(o["fader"], m.fader);
+  m.mute = boolOr(o["mute"], m.mute);
+  m.autoHr = boolOr(o["autoHr"], m.autoHr);
+  m.xb = (uint8_t)((int)numOr(o["xb"], (float)m.xb) & 7);
+  m.xlo = numOr(o["xlo"], m.xlo); m.xhi = numOr(o["xhi"], m.xhi);
+  m.mlo = numOr(o["mlo"], m.mlo); m.mhi = numOr(o["mhi"], m.mhi);
+  m.mono = boolOr(o["mono"], m.mono); m.bal = numOr(o["bal"], m.bal);
+  m.bassOn = boolOr(o["bassOn"], m.bassOn); m.bassThr = numOr(o["bassThr"], m.bassThr);
+  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn);
   eq::sanitize(m);
   out = m;
   return true;
@@ -547,10 +556,12 @@ static void selfTest(int s) {
 static void handleLine(int s, String l) {
   l.trim();
   if (l == "!selftest") { selfTest(s); return; }
-  if (l.startsWith("!mix ")) {
+  if (l.startsWith("!mix ") || l.startsWith("!mixp ")) {
+    // !mix = ค่าครบชุด · !mixp = เฉพาะที่เปลี่ยน (ข้อความสั้น บลูทูธไม่แย่งเวลารับเพลง = ลากแล้วเสียงไม่สะดุด)
+    const bool patch = l[4] == 'p';
     eq::Mix m;
-    String body = l.substring(5);
-    if (!parseMix(body.c_str(), body.length(), m)) { reply(s, "@err bad json"); return; }
+    String body = l.substring(patch ? 6 : 5);
+    if (!(patch ? parseMix(body.c_str(), body.length(), m, mix) : parseMix(body.c_str(), body.length(), m))) { reply(s, "@err bad json"); return; }
     if (m.fader > ceilingDb) m.fader = ceilingDb;   // Main เกินเพดานไม่ได้ (กันเสียงกระโดดตอนเพิ่มเพดานทีหลัง)
     mix = m;
     pushTargets();
@@ -716,7 +727,7 @@ void setup() {
   i2s.begin(cfg);
 
   // 3) DSP บน core 1
-  sbuf = xStreamBufferCreate(BLOCK_BYTES * 12, BLOCK_BYTES);   // 6 KB (~35 ms)
+  sbuf = xStreamBufferCreate(BLOCK_BYTES * 24, BLOCK_BYTES);   // 12 KB (~70 ms) + I2S 35 ms = ทนบลูทูธสะดุดได้ ~100 ms
   pushTargets();
   xTaskCreatePinnedToCore(dspTask, "dsp", 4096, nullptr, configMAX_PRIORITIES - 2, nullptr, DSP_CORE);
   xTaskCreatePinnedToCore(specTask, "spec", 3072, nullptr, 1, nullptr, 0);
