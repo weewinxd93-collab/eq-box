@@ -157,6 +157,7 @@ void dspTask(void*) {
     // เพลงเริ่มหลังเงียบ > 2 วินาที (เปิดเครื่อง / ต่อมือถือใหม่ / หยุดเพลงนาน): ค่อย ๆ เพิ่มเสียง
     if (got == 0 && !gen) { if (quietBlocks < (1u << 20)) quietBlocks++; }
     else if (got > 0) { if ((float)quietBlocks * eq::kBlock > 2.0f * fs) dsp.startFadeIn(); quietBlocks = 0; }
+    dsp.setAgcHold(gen);   // ระหว่างเสียงทดสอบ AGC ไม่ปรับระดับ
     uint32_t t0 = micros();
     eq::Processor::fromInt16(inBuf, L, R);
     if (gen) {   // เพลง*musGain + เสียงทดสอบ*toneAmp (ทั้งสองค่อย ๆ เปลี่ยนทีละบล็อก ไม่มีรอยต่อ)
@@ -240,7 +241,7 @@ static void pushTargets() {
   if (m.fader > ceilingDb) m.fader = ceilingDb;   // เพดาน = ขีดสูงสุดของ Main
   eq::buildTargets(m, (float)sampleRate, t);
   if (abActive()) {   // A/B: เสียงต้นฉบับจริงตามที่เข้ามา (ปิด EQ/ครอสโอเวอร์ทั้งหมด ไม่เพิ่ม/ลดความดัง) คงค่าของลำโพง Main/Mute/Mono/บาลานซ์
-    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal; f.bassOn = m.bassOn; f.bassThr = m.bassThr;   // คุมเบสยังทำงาน (กันลำโพง)
+    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal; f.bassOn = m.bassOn; f.bassThr = m.bassThr; f.subOn = m.subOn; f.agcOn = m.agcOn;   // คุมเบส/ตัดเบสลึก/AGC ยังทำงาน (กันลำโพง + ความดังเท่าเดิม)
     abMatchDb = 0;
     eq::buildTargets(f, (float)sampleRate, t);
   }
@@ -303,6 +304,7 @@ static bool parseMix(const char* body, size_t len, eq::Mix& out) {
   m.mlo = numOr(o["mlo"], 250); m.mhi = numOr(o["mhi"], 3000);
   m.mono = boolOr(o["mono"], false); m.bal = numOr(o["bal"], 0);
   m.bassOn = boolOr(o["bassOn"], true); m.bassThr = numOr(o["bassThr"], -10);
+  m.subOn = boolOr(o["subOn"], false); m.agcOn = boolOr(o["agcOn"], false);
   eq::sanitize(m);
   out = m;
   return true;
@@ -327,6 +329,7 @@ static String mixToJson(const eq::Mix& m) {
   doc["mlo"] = m.mlo; doc["mhi"] = m.mhi;
   doc["mono"] = m.mono; doc["bal"] = m.bal;
   doc["bassOn"] = m.bassOn; doc["bassThr"] = m.bassThr;
+  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn;
   String s; serializeJson(doc, s);
   return s;
 }
@@ -503,10 +506,31 @@ static void selfTest(int s) {
     h7 = 20.0f * log10f(ph / 0.7f);
   }
   const bool ok7 = b7 < -7.0f && b7 > -11.5f && fabsf(h7) < 0.3f;
+  // 8) ตัดเบสลึก 35 Hz: 20 Hz ต้องลดมาก · 80 Hz แทบไม่เปลี่ยน  ·  AGC: เพลงเบา -30 dBFS → +6 (เพดาน) · เพลงดัง -6 dBFS → ราว -8
+  float s20 = 0, s80 = 0, aq = 0, al = 0;
+  {
+    eq::Mix ms; ms.bassOn = false; ms.subOn = true; eq::buildTargets(ms, fs, *T); p->setTargets(*T);
+    run(300, [](float r, int n) { return 0.5f * sinf(6.2831853f * 20.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    float pk = 0; for (int i = 0; i < eq::kBlock; i++) pk = fmaxf(pk, fabsf(L[i]));
+    run(40, [](float r, int n) { return 0.5f * sinf(6.2831853f * 20.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    for (int i = 0; i < eq::kBlock; i++) pk = fmaxf(pk, fabsf(L[i]));
+    s20 = 20.0f * log10f(pk / 0.5f > 1e-6f ? pk / 0.5f : 1e-6f);
+    run(300, [](float r, int n) { return 0.5f * sinf(6.2831853f * 80.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    pk = 0; for (int i = 0; i < eq::kBlock; i++) pk = fmaxf(pk, fabsf(L[i]));
+    run(20, [](float r, int n) { return 0.5f * sinf(6.2831853f * 80.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    for (int i = 0; i < eq::kBlock; i++) pk = fmaxf(pk, fabsf(L[i]));
+    s80 = 20.0f * log10f(pk / 0.5f);
+    eq::Mix ma; ma.bassOn = false; ma.agcOn = true; eq::buildTargets(ma, fs, *T); p->setTargets(*T);
+    run(4000, [](float r, int n) { return 0.0447f * sinf(6.2831853f * 1000.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    aq = p->agcDb();
+    run(1500, [](float r, int n) { return 0.7f * sinf(6.2831853f * 1000.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    al = p->agcDb();
+  }
+  const bool ok8 = s20 < -15.0f && s80 > -1.5f && aq > 5.5f && aq < 6.05f && al < -7.0f && al > -9.0f;
   const bool ok5 = d5 == 0, ok6 = fabsf(r6 + 6.0f) < 0.01f;
   const bool ok1 = d1 == 0, ok2 = m2 <= thr * 1.000001f && m3 <= thr * 1.000001f, ok4 = g4 == 1.0f && d4 == 0 && ok5 && ok6;
   const float blockUs = 1e6f * eq::kBlock / fs;
-  String r = String("@selftest ") + (ok1 && ok2 && ok4 && ok7 ? "PASS" : "FAIL") +
+  String r = String("@selftest ") + (ok1 && ok2 && ok4 && ok7 && ok8 ? "PASS" : "FAIL") +
     " | 1)passthrough diff=" + String(d1, 9) + (ok1 ? " ok" : " BAD") +
     " | 2)loud max=" + String(20.0f * log10f(fmaxf(m2, m3)), 3) + "dBFS ceil=" + String(20.0f * log10f(thr), 3) + (ok2 ? " ok" : " BAD") +
     " | 3)cpu avg=" + String(t3sum / 600) + "us max=" + String(t3max) + "us of " + String(blockUs, 0) + "us" +
@@ -514,6 +538,7 @@ static void selfTest(int s) {
     " | 5)mono L-R=" + String(d5, 9) + (ok5 ? " ok" : " BAD") +
     " | 6)bal+6 L/R=" + String(r6, 2) + "dB" + (ok6 ? " ok" : " BAD") +
     " | 7)bass60Hz=" + String(b7, 1) + "dBFS(thr-10) 2kHz=" + String(h7, 2) + "dB" + (ok7 ? " ok" : " BAD") +
+    " | 8)sub20Hz=" + String(s20, 1) + "dB 80Hz=" + String(s80, 1) + "dB agcQuiet=+" + String(aq, 1) + " agcLoud=" + String(al, 1) + (ok8 ? " ok" : " BAD") +
     " | heap=" + String(ESP.getFreeHeap());
   delete p; delete T; free(buf);
   reply(s, r);
@@ -548,7 +573,7 @@ static void handleLine(int s, String l) {
     String saved = prefs.getString((String("p") + n).c_str(), "");
     eq::Mix m;
     if (!saved.length() || !parseMix(saved.c_str(), saved.length(), m)) { reply(s, "@err empty"); return; }
-    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr;   // ค่าของลำโพงคงเดิม
+    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn;   // ค่าของลำโพงคงเดิม
     mix = m;
     pushTargets();
     dirty = true; dirtySince = millis();
@@ -720,6 +745,7 @@ void loop() {
     for (int b = 0; b < eq::kGeqBands; b++) { if (b) sl += ','; sl += (int)lroundf(eq::clampf(bandOut[b], -99, 12)); }
     sl += '|'; sl += String(limHoldDb, 1); limHoldDb = 0;   // ลิมิตเตอร์ลดกี่ dB
     sl += '|'; sl += String(bassHoldDb, 1); bassHoldDb = 0;  // คุมเบสลดกี่ dB
+    sl += '|'; sl += String(dsp.agcDb(), 1);                  // AGC ปรับความดังกี่ dB
     if (specWant) reply(specDest, sl);
     specResult = false;
     __sync_synchronize();
