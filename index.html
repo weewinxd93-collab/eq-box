@@ -838,6 +838,7 @@ async function autoConnect() {
   if (mode === 'box' && !link.port) setLink(false, 'กด "เชื่อมต่อกล่อง"');
 }
 async function disconnectBox(msg) {
+  sentMix = null;
   const p = link.port, kind = link.kind; if (!p && !msg) return;
   link.port = null; link.kind = null;
   if (toneState !== 'off') { toneState = 'off'; try { renderTone(); } catch (e) {} }   // กล่องจะปิดเสียงทดสอบเองภายใน 30 วินาที
@@ -876,6 +877,20 @@ function request(cmd, prefix, timeout = 3000) {
 
 // ---------- ส่งค่าไปกล่อง: รวมการเปลี่ยนที่ถี่ไว้ส่งทีเดียว (สูงสุด ~8 ครั้ง/วินาที) ----------
 let sendTimer = 0, lastSend = 0, inflight = false, dirty = false;
+// sentMix = ค่าที่กล่องยืนยันล่าสุด · ลาก EQ แล้วส่งเฉพาะที่เปลี่ยน (!mixp สั้น ๆ ไม่กี่สิบไบต์)
+// เดิมส่งครบชุด ~1.2 KB ทุก 0.12 วินาที → วิทยุบลูทูธยุ่งจนเพลงมาไม่ทัน เสียงกระตุก/หาย
+let sentMix = null;
+function mixPatch(a, b) {
+  const p = {}; let n = 0;
+  for (const k of Object.keys(b)) {
+    const x = a[k], y = b[k];
+    if ((k === 'gl' || k === 'gr') && Array.isArray(x) && Array.isArray(y) && x.length === y.length) {
+      const d = {}; let c = 0; y.forEach((v, i) => { if (v !== x[i]) { d[i] = v; c++; } });
+      if (c) { p[k] = c > 12 ? y : d; n++; }
+    } else if (JSON.stringify(x) !== JSON.stringify(y)) { p[k] = y; n++; }
+  }
+  return n ? JSON.stringify(p) : null;
+}
 const MIN_GAP = 120;
 function scheduleSend() {
   if (mode !== 'box' || !link.port) return;
@@ -887,8 +902,12 @@ function sendNow() {
   clearTimeout(sendTimer); sendTimer = 0;
   if (mode !== 'box' || !link.port) return;
   if (inflight) { sendTimer = setTimeout(sendNow, 40); return; }
-  dirty = false; inflight = true; lastSend = Date.now();
-  request('!mix ' + JSON.stringify(mix), '@ok mix')
+  dirty = false;
+  const snap = JSON.parse(JSON.stringify(mix)), body = sentMix ? mixPatch(sentMix, snap) : JSON.stringify(snap);
+  if (body === null) return;   // ไม่มีอะไรเปลี่ยน
+  inflight = true; lastSend = Date.now();
+  request((sentMix ? '!mixp ' : '!mix ') + body, '@ok mix')
+    .then(r => { sentMix = r !== null ? snap : null; }, () => { sentMix = null; })   // ส่งไม่สำเร็จ → ครั้งหน้าส่งครบชุด
     .finally(() => { inflight = false; if (dirty) scheduleSend(); });
 }
 let pollT = 0;
@@ -926,6 +945,7 @@ function showCeil() {
 function applyCap() { if (mix.fader > capDb()) { mix.fader = capDb(); renderAll(); changed(); } }
 // ตอนเชื่อมต่อ: โหลดค่าที่ใช้อยู่ในกล่องมาแสดง (กล่องเป็นตัวจริงเสมอ) ไม่ส่งค่าที่หน้าเว็บจำไว้ไปทับ
 async function pullFromBox() {
+  sentMix = null;
   const r = await request('!get', '@mix');
   let m = null;
   if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} }
@@ -1763,7 +1783,7 @@ document.querySelectorAll('.pslot .psave').forEach(b => b.onclick = async () => 
   clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'บันทึก';
   let ok = false;
   if (link.port) {
-    ok = (await request('!mix ' + JSON.stringify(mix), '@ok mix')) !== null && (await request('!psave ' + n, '@ok psave')) !== null;
+    sentMix = null; ok = (await request('!mix ' + JSON.stringify(mix), '@ok mix')) !== null && (await request('!psave ' + n, '@ok psave')) !== null;
   } else { store.set('eqpreset' + n, JSON.stringify(mix)); ok = !!store.get('eqpreset' + n); }
   presetNote(ok ? 'บันทึกลงช่อง ' + n + ' แล้ว' + (link.port ? ' (ในกล่อง)' : ' (ในเครื่องนี้)') : 'บันทึกไม่สำเร็จ');
   await presetRefresh();
@@ -1771,7 +1791,7 @@ document.querySelectorAll('.pslot .psave').forEach(b => b.onclick = async () => 
 document.querySelectorAll('.pslot .pload').forEach(b => b.onclick = async () => {
   const n = Number(b.dataset.n);
   let m = null;
-  if (link.port) { const r = await request('!pload ' + n, '@mix'); if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} } }
+  if (link.port) { sentMix = null; const r = await request('!pload ' + n, '@mix'); if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} } }
   else { try { const s = store.get('eqpreset' + n); if (s) m = EQ.sanitize(JSON.parse(s)); } catch (e) {} }
   if (!m) { presetNote('ช่อง ' + n + ' ว่างหรือโหลดไม่ได้'); return; }
   m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn;   // ค่าของลำโพงไม่เปลี่ยน (Main/Mute/Mono/บาลานซ์/คุมเบส/ตัดเบสลึก/AGC)
