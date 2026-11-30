@@ -101,6 +101,8 @@ struct Mix {
   float bal = 0;                 // บาลานซ์ dB -12..+12: บวก = ลดฝั่งซ้าย (ขวาเด่น) · ลบ = ลดฝั่งขวา · ไม่เพิ่มเสียงฝั่งใดเลย
   bool bassOn = true;            // คุมเบสอัตโนมัติ: เบส (<150 Hz) ดังเกิน bassThr → กดเฉพาะเบสลง (กันลำโพง/หูฟังเสียหายเมื่อเจอเพลงเบสหนัก)
   float bassThr = -10;           // ระดับเบสสูงสุด dBFS (-30..0) วัดที่ขาออกก่อนลิมิตเตอร์
+  bool subOn = false;            // ตัดเบสลึก (subsonic) 35 Hz 24 dB/oct กันดอกซับขยับเกิน
+  bool agcOn = false;            // ปรับความดังให้เท่ากันทุกเพลง (AGC)
   // หมายเหตุ: trim และ hpf ยังอยู่เพื่อให้อ่าน JSON เก่าได้ แต่ไม่มีผลกับเสียงแล้ว (ถอดออกจากหน้าเว็บ)
 };
 
@@ -147,6 +149,7 @@ struct Targets {
   float mono;         // 0 = สเตอริโอ, 1 = รวมเป็นโมโน
   float balL, balR;   // เกนบาลานซ์ (<= 1 เสมอ)
   bool bassOn;        // คุมเบสอัตโนมัติ
+  bool agcOn;         // ปรับความดังเท่ากันทุกเพลง
   float bassThr;      // ระดับเบสสูงสุด dBFS
 };
 
@@ -220,6 +223,9 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   T.xc[3] = coef(HP, m.xhi, 0, 0.7071f, fs);
   for (int i = 0; i < 3; i++) T.xg[i] = (m.xb >> i) & 1 ? 1.0f : 0.0f;
   T.xon = (m.xb & 7) != 7;
+  if (m.subOn) {   // ตัดเบสลึก 35 Hz: Butterworth ลำดับ 4 (24 dB/oct) ใช้ช่อง 0 และ 12 ที่ว่างอยู่
+    T.st[0] = coef(HP, 35.0f, 0, 0.5412f, fs); T.st[12] = coef(HP, 35.0f, 0, 1.3066f, fs); cen[0] = cen[12] = 35.0f;
+  }
   T.st[1] = coef(LS, m.tbf, m.tb, 0.7f, fs);  cen[1] = m.tbf;
   T.st[2] = coef(PK, m.tmf, m.tm, 0.7f, fs);  cen[2] = m.tmf;
   T.st[3] = coef(HS, m.ttf, m.tt, 0.7f, fs);  cen[3] = m.ttf;
@@ -241,7 +247,7 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   T.mono = m.mono ? 1.0f : 0.0f;
   T.balL = m.bal > 0 ? dbToLin(-m.bal) : 1.0f;   // ลดอย่างเดียว ไม่เคยเกิน 1
   T.balR = m.bal < 0 ? dbToLin(m.bal) : 1.0f;
-  T.bassOn = m.bassOn; T.bassThr = m.bassThr;
+  T.bassOn = m.bassOn; T.bassThr = m.bassThr; T.agcOn = m.agcOn;
 }
 
 // ---- ตัวประมวลผลแบบบล็อก (รันในเธรดเสียง) ----
@@ -262,6 +268,10 @@ class Processor {
     bgAtk_ = 1.0f - expf(-(float)kBlock / (fs * 0.010f));   // กดลงเร็ว ~10 ms
     bgRel_ = 1.0f - expf(-(float)kBlock / (fs * 0.300f));   // ปล่อยกลับช้า ~300 ms
     bgFs_ = fs;
+    // AGC: วัดพลังงานเฉลี่ย (ขึ้นเร็ว 0.5 วิ / ลงช้า 4 วิ) · เกน: ลดเร็ว 0.3 วิ / เพิ่มช้า 3 วิ
+    agcC_ = 1; agcPow_ = 0.0398f;   // เริ่มที่ระดับเป้าหมาย -14 dBFS (เกน 0 dB)
+    agcPu_ = 1.0f - expf(-(float)kBlock / (fs * 0.5f)); agcPd_ = 1.0f - expf(-(float)kBlock / (fs * 4.0f));
+    agcGu_ = 1.0f - expf(-(float)kBlock / (fs * 3.0f)); agcGd_ = 1.0f - expf(-(float)kBlock / (fs * 0.3f));
     lgain_ = 1; lgrMin_ = 1;
     for (int k = 0; k < kLook; k++) { lenv_[k] = 1.0f; ldl_[k] = ldr_[k] = 0; }
     dqh_ = 0; dqn_ = 0; lt_ = 0; li_ = 0;
@@ -277,7 +287,7 @@ class Processor {
     }
     preT_ = T.pre; postT_ = T.post;
     monoT_ = T.mono; blT_ = T.balL; brT_ = T.balR;
-    bgOn_ = T.bassOn; bgThr_ = T.bassThr;
+    bgOn_ = T.bassOn; bgThr_ = T.bassThr; agcOn_ = T.agcOn;
     // ครอสโอเวอร์: เริ่มทำงานจากสถานะ "เปิดครบ" แล้วค่อย ๆ ไล่เกนไปหาเป้า (ไม่มีเสียงป๊อก)
     memcpy(xc_, T.xc, sizeof(xc_));
     for (int i = 0; i < 3; i++) xgT_[i] = T.xg[i];
@@ -312,7 +322,24 @@ class Processor {
       }
       monoC_ = mN;
     }
-    // 2) Trim (ไล่เกนเชิงเส้นภายในบล็อก)
+    // 1.6) AGC ปรับความดังเท่ากันทุกเพลง: วัดพลังงานเฉลี่ยของเพลง แล้วปรับเกนเข้าหา -14 dBFS RMS
+    //      เพิ่มได้ไม่เกิน +6 dB · ลดได้ไม่เกิน -12 dB · เงียบ (< -50 dBFS) ไม่วัด = ไม่ดันเสียงรบกวนขึ้น
+    //      ระหว่างเสียงทดสอบ (agcHold_) กลับเป็น 0 dB · ปิดอยู่และเกน = 1 → ไม่แตะเลย (ผ่านตรงทุกบิต)
+    if (agcOn_ || agcC_ != 1.0f) {
+      float tg = 1.0f;
+      if (agcOn_ && !agcHold_) {
+        float ms = 0;
+        for (int i = 0; i < kBlock; i++) ms += L[i] * L[i] + R[i] * R[i];
+        ms *= 0.5f / kBlock;
+        if (ms > 1e-5f) agcPow_ += (ms - agcPow_) * (ms > agcPow_ ? agcPu_ : agcPd_);
+        float gdb = -14.0f - 10.0f * log10f(agcPow_ > 1e-9f ? agcPow_ : 1e-9f);
+        gdb = gdb > 6.0f ? 6.0f : (gdb < -12.0f ? -12.0f : gdb);
+        tg = dbToLin(gdb);
+      }
+      float nc = agcC_ + (tg - agcC_) * (tg < agcC_ ? agcGd_ : agcGu_);
+      if (tg == 1.0f && fabsf(nc - 1.0f) < 1e-4f) nc = 1.0f;
+      ramp(L, R, agcC_, nc); agcC_ = nc;
+    }    // 2) Trim (ไล่เกนเชิงเส้นภายในบล็อก)
     float preN = step(preC_, preT_);
     ramp(L, R, preC_, preN); preC_ = preN;
     // 3) ตัวกรอง ข้ามตัวที่เป็น identity และนิ่งแล้ว (ผลเท่าเดิมทุกบิต)
@@ -437,6 +464,8 @@ class Processor {
   // ลิมิตเตอร์ลดเสียงมากสุดกี่ dB ตั้งแต่อ่านครั้งก่อน (0 = ไม่ได้ทำงาน) แล้วรีเซ็ต
   float limiterGain() const { return lgain_; }   // สำหรับ !selftest
   // คุมเบสลดเบสมากสุดกี่ dB ตั้งแต่อ่านครั้งก่อน (0 = ไม่ได้กด) แล้วรีเซ็ต
+  void setAgcHold(bool h) { agcHold_ = h; }             // ระหว่างเสียงทดสอบ: AGC กลับเป็น 0 dB
+  float agcDb() const { return 20.0f * log10f(agcC_ > 1e-6f ? agcC_ : 1e-6f); }
   float takeBassDb() { float v = bgGrMin_; bgGrMin_ = bgGr_; return v; }
   float takeLimiterDb() { float v = 20.0f * log10f(lgrMin_ > 1e-6f ? lgrMin_ : 1e-6f); lgrMin_ = 1.0f; return v; }
 
@@ -517,6 +546,7 @@ class Processor {
   float fadeT_ = 1, fadeInc_ = 0;
   float monoC_ = 0, monoT_ = 0, blC_ = 1, blT_ = 1, brC_ = 1, brT_ = 1;   // Mono / บาลานซ์
   bool bgOn_ = true; float bgThr_ = -10, bgGr_ = 0, bgGrMin_ = 0, bgAtk_ = 0.2f, bgRel_ = 0.01f, bgFs_ = 44100;   // คุมเบส
+  bool agcOn_ = false, agcHold_ = false; float agcC_ = 1, agcPow_ = 0.0398f, agcPu_ = 0.01f, agcPd_ = 0.001f, agcGu_ = 0.001f, agcGd_ = 0.01f;   // AGC
   Coef bgLp_ = kIdentity, bgCoef_ = kIdentity; float bgLpS_[2] = {0, 0}, bgS_[2][2] = {{0, 0}, {0, 0}};
   float lgain_ = 1, lgrMin_ = 1, lrel_ = 0.0003f;   // ลิมิตเตอร์
   float lrelK_ = 0.9997f, ld_ = 0;                   // ld_ = 1 - เกนปัจจุบัน
