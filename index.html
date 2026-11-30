@@ -764,7 +764,19 @@ async function afterConnect() {
   pollStatus();
 }
 // ---- BLE ----
-function onBleGone() { if (link.kind === 'ble') disconnectBox('การเชื่อมต่อกับกล่องหลุด'); }
+// หลุดเอง (ไม่ได้กดตัด) → ต่อใหม่อัตโนมัติ 5 ครั้ง · กดตัดเองจะไม่ต่อใหม่ (link.kind ถูกล้างก่อน)
+async function onBleGone() {
+  if (link.kind !== 'ble') return;
+  const dev = link.port;
+  await disconnectBox('การเชื่อมต่อหลุด กำลังต่อใหม่…');
+  for (let t = 0; t < 5 && !link.port && mode === 'box'; t++) {
+    await new Promise(r => setTimeout(r, 1000 + t * 1000));
+    if (link.port) return;
+    setLink(false, 'การเชื่อมต่อหลุด กำลังต่อใหม่… (ครั้งที่ ' + (t + 1) + ')');
+    try { await openBle(dev); } catch (e) { if (link.port === dev) await disconnectBox(); }
+  }
+  if (!link.port && mode === 'box') setLink(false, 'การเชื่อมต่อกับกล่องหลุด กด "เชื่อมต่อกล่อง"');
+}
 async function openBle(device) {
   const server = await device.gatt.connect();
   const svc = await server.getPrimaryService(NUS);
