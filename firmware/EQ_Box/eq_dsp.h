@@ -1,0 +1,495 @@
+// eq_dsp.h — แกน DSP ของ EQ Box (ไม่พึ่ง Arduino คอมไพล์ทดสอบบนคอมได้)
+// สูตรตรงกับ <script id="dsp-core"> ใน eq-mixer.html ทุกบรรทัด
+//
+// ลำดับสัญญาณ: Trim -> Low cut -> TONE(3) -> PEQ(8) -> headroom -> แยก L/R
+//              -> GEQ 31 แถบต่อช่อง -> Main fader / Mute -> ระดับเสียงมือถือ -> เพดานเสียง
+// ระบบเป็นเชิงเส้น จึงรวม headroom ไว้ในเกนขาออกได้โดยผลลัพธ์เท่าเดิม
+#pragma once
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifndef IRAM_ATTR
+#define IRAM_ATTR
+#endif
+
+namespace eq {
+
+static const int kBlock = 128;          // เฟรมต่อบล็อก (เท่ากับ render quantum ของ Web Audio)
+static const int kPeqMax = 8;
+static const int kGeqBands = 31;
+static const int kXover = 12;                        // ครอสโอเวอร์ 4 ช่อง (12..15): LR4 = Butterworth 2 ตัวต่อกัน
+static const int kShared = 1 + 3 + kPeqMax + 4;      // (ว่าง) + tone + PEQ + ครอสโอเวอร์ = 16
+static const int kStages = kShared + 2 * kGeqBands;  // 78
+enum XoMode : uint8_t { XO_ALL = 0, XO_LOW, XO_MID, XO_HIGH, XO_N };
+static const char* const kXoName[XO_N] = {"all", "low", "mid", "high"};
+static const float kSmoothSec = 0.020f;              // เทียบ setTargetAtTime 20 ms
+
+static const float kGeqFreq[kGeqBands] = {
+    20, 25, 31.5f, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
+    800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000};
+
+enum FType : uint8_t { PK = 0, LS, HS, HP, LP, NT, BP, NTYPES };
+static const char* const kTypeName[NTYPES] = {"pk", "ls", "hs", "hp", "lp", "nt", "bp"};
+
+inline int typeFromName(const char* s) {
+  if (!s) return -1;
+  for (int i = 0; i < NTYPES; i++)
+    if (strcmp(s, kTypeName[i]) == 0) return i;
+  return -1;
+}
+inline bool typeHasGain(int t) { return t == PK || t == LS || t == HS; }
+
+struct Coef { float b0, b1, b2, a1, a2; };
+static const Coef kIdentity = {1, 0, 0, 0, 0};
+
+inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline float dbToLin(float db) { return powf(10.0f, db / 20.0f); }
+
+// ---- RBJ Audio EQ Cookbook (เทียบ coef() ใน eq-mixer.html) ----
+inline Coef coef(int t, float f, float g, float q, float fs) {
+  if (typeHasGain(t) && g == 0.0f) return kIdentity;   // เกน 0 = ผ่านตรง (ข้ามได้)
+  f = clampf(f, 1.0f, 0.49f * fs);
+  q = q < 0.05f ? 0.05f : q;
+  double A = pow(10.0, g / 40.0);
+  double w = 2.0 * M_PI * f / fs, c = cos(w), s = sin(w), al = s / (2.0 * q);
+  double b0, b1, b2, a0, a1, a2, sa = 2.0 * sqrt(A) * al;
+  switch (t) {
+    case PK: b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A; break;
+    case LS: b0 = A * ((A + 1) - (A - 1) * c + sa); b1 = 2 * A * ((A - 1) - (A + 1) * c);
+             b2 = A * ((A + 1) - (A - 1) * c - sa); a0 = (A + 1) + (A - 1) * c + sa;
+             a1 = -2 * ((A - 1) + (A + 1) * c); a2 = (A + 1) + (A - 1) * c - sa; break;
+    case HS: b0 = A * ((A + 1) + (A - 1) * c + sa); b1 = -2 * A * ((A - 1) + (A + 1) * c);
+             b2 = A * ((A + 1) + (A - 1) * c - sa); a0 = (A + 1) - (A - 1) * c + sa;
+             a1 = 2 * ((A - 1) - (A + 1) * c); a2 = (A + 1) - (A - 1) * c - sa; break;
+    case HP: b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+    case LP: b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+    case NT: b0 = 1; b1 = -2 * c; b2 = 1; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+    case BP: b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+    default: return kIdentity;
+  }
+  Coef r = {(float)(b0 / a0), (float)(b1 / a0), (float)(b2 / a0), (float)(a1 / a0), (float)(a2 / a0)};
+  return r;
+}
+
+// ขนาดการตอบสนอง (dB) ของ biquad ที่ความถี่ f
+inline double magDb(const Coef& k, double f, double fs) {
+  double w = 2.0 * M_PI * f / fs, c1 = cos(w), s1 = sin(w), c2 = cos(2 * w), s2 = sin(2 * w);
+  double nr = k.b0 + k.b1 * c1 + k.b2 * c2, ni = -(k.b1 * s1 + k.b2 * s2);
+  double dr = 1 + k.a1 * c1 + k.a2 * c2, di = -(k.a1 * s1 + k.a2 * s2);
+  double n = nr * nr + ni * ni, d = dr * dr + di * di;
+  if (d < 1e-30) d = 1e-30;
+  if (n < 1e-30) n = 1e-30;
+  return 10.0 * log10(n / d);
+}
+
+// ---- ค่าทั้งหมดของหน้าเว็บ (ตรงกับ JSON ที่ POST /mix) ----
+struct PeqPoint { uint8_t t; float f, g, q; };
+struct Mix {
+  float tb = 0, tm = 0, tt = 0;
+  float tbf = 100, tmf = 1000, ttf = 8000;   // ความถี่ของ TONE เบส/กลาง/แหลม (Hz)
+  float trim = 0;
+  bool hpfOn = false; float hpf = 80;
+  bool peqOn = true; uint8_t nPeq = 0; PeqPoint peq[kPeqMax];
+  bool geqOn = true; float gl[kGeqBands] = {0}, gr[kGeqBands] = {0};
+  int range = 12; float fader = 0; bool mute = false;
+  bool autoHr = false;  // true = ลดเกนรวมเท่าจุดสูงสุดของ EQ (แบบเดิม), false = ใช้ลิมิตเตอร์ปลายทาง (EQ ดันแล้วดังขึ้นจริง)
+  uint8_t xb = 7;       // ครอสโอเวอร์ทดสอบลำโพง: ช่องที่เปิด bit0 เบส, bit1 กลาง, bit2 แหลม (7 = เปิดครบ = ผ่านตรง)
+  float xlo = 250, xhi = 3000;   // ช่องเบส: ตัดบนที่ xlo · ช่องแหลม: ตัดล่างที่ xhi (Hz)
+  float mlo = 250, mhi = 3000;   // ช่องกลาง: ตัดล่าง mlo ถึงตัดบน mhi (ตั้งอิสระจากช่องอื่น)
+  bool mono = false;             // true = รวมซ้าย+ขวาเป็นเสียงเดียว (ค่าเฉลี่ย ไม่ดังขึ้น)
+  float bal = 0;                 // บาลานซ์ dB -12..+12: บวก = ลดฝั่งซ้าย (ขวาเด่น) · ลบ = ลดฝั่งขวา · ไม่เพิ่มเสียงฝั่งใดเลย
+  // หมายเหตุ: trim และ hpf ยังอยู่เพื่อให้อ่าน JSON เก่าได้ แต่ไม่มีผลกับเสียงแล้ว (ถอดออกจากหน้าเว็บ)
+};
+
+// ตัดค่าทุกฟิลด์ให้อยู่ในช่วงที่อนุญาต (เรียกหลัง parse ทุกครั้ง)
+inline void sanitize(Mix& m) {
+  m.tb = clampf(m.tb, -10, 10); m.tm = clampf(m.tm, -10, 10); m.tt = clampf(m.tt, -10, 10);
+  m.tbf = clampf(m.tbf, 30, 300); m.tmf = clampf(m.tmf, 300, 5000); m.ttf = clampf(m.ttf, 2000, 16000);
+  m.trim = clampf(m.trim, -12, 12);
+  m.hpf = clampf(m.hpf, 20, 400);
+  m.xb &= 7;
+  m.xlo = clampf(m.xlo, 30, 1000);
+  m.xhi = clampf(m.xhi, 1000, 16000);
+  m.mlo = clampf(m.mlo, 40, 2000);
+  m.mhi = clampf(m.mhi, 500, 16000);
+  if (m.mhi < m.mlo * 1.5f) m.mhi = m.mlo * 1.5f;
+  if (m.nPeq > kPeqMax) m.nPeq = kPeqMax;
+  for (int i = 0; i < m.nPeq; i++) {
+    PeqPoint& p = m.peq[i];
+    if (p.t >= NTYPES) p.t = PK;
+    p.f = clampf(p.f, 20, 20000); p.g = clampf(p.g, -15, 15); p.q = clampf(p.q, 0.3f, 10);
+    if (!typeHasGain(p.t)) p.g = 0;
+  }
+  if (m.range != 6) m.range = 12;
+  for (int i = 0; i < kGeqBands; i++) {
+    m.gl[i] = clampf(m.gl[i], -(float)m.range, (float)m.range);
+    m.gr[i] = clampf(m.gr[i], -(float)m.range, (float)m.range);
+  }
+  m.fader = clampf(m.fader, -60, 10);
+  m.bal = clampf(m.bal, -12, 12);
+}
+
+// ค่าเป้าหมายที่ส่งให้ DSP (คำนวณนอกเธรดเสียง)
+struct Targets {
+  Coef st[kStages];   // 0..15 ใช้ร่วม L/R (12..15 ครอสโอเวอร์), 16..46 GEQ L, 47..77 GEQ R
+  float pre;          // Trim
+  float post;         // headroom * fader * mute (ยังไม่รวมเพดานเสียงและระดับเสียงมือถือ)
+  float peakDb;       // จุดสูงสุดของการตอบสนองรวม
+  float headroomDb;   // เกนที่ลด (<= 0)
+  // ครอสโอเวอร์แบบขนาน: แยกเป็น 3 ทาง (LR4 = biquad ละ 2 ตัว) แล้วรวมเฉพาะช่องที่เปิด
+  Coef xc[4];         // 0 LP เบส(xlo), 1 HP กลาง(mlo), 2 LP กลาง(mhi), 3 HP แหลม(xhi)
+  float xg[3];        // เกนแต่ละช่อง 0/1
+  bool xon;           // false = เปิดครบ ผ่านตรง
+  float mono;         // 0 = สเตอริโอ, 1 = รวมเป็นโมโน
+  float balL, balR;   // เกนบาลานซ์ (<= 1 เสมอ)
+};
+
+inline bool isIdentity(const Coef& c) {
+  return c.b0 == 1.0f && c.b1 == c.a1 && c.b2 == c.a2;
+}
+
+// จุดสูงสุดของการตอบสนองรวม (เทียบ peakDb() ใน eq-mixer.html)
+// ตรวจ 256 จุดแบบ log 20 Hz..20 kHz บวกความถี่กลางของตัวกรองทุกตัวที่ไม่ใช่ identity
+// ใช้ float และข้ามตัวกรอง identity เพื่อให้เร็วพอบน ESP32
+inline float stageDb(const Coef& k, float c1, float s1, float c2, float s2) {
+  float nr = k.b0 + k.b1 * c1 + k.b2 * c2, ni = k.b1 * s1 + k.b2 * s2;
+  float dr = 1 + k.a1 * c1 + k.a2 * c2, di = k.a1 * s1 + k.a2 * s2;
+  float n = nr * nr + ni * ni, d = dr * dr + di * di;
+  if (n < 1e-30f) n = 1e-30f;
+  if (d < 1e-30f) d = 1e-30f;
+  return 10.0f * log10f(n / d);
+}
+inline float peakDb(const Coef* st, const float* centers, float fs) {
+  const int NG = 256;
+  int idx[kStages], n = 0;
+  for (int k = 0; k < kStages; k++) if (!isIdentity(st[k])) idx[n++] = k;
+  if (n == 0) return 0;
+  float best = -1e9f;
+  auto evalAt = [&](float f) {
+    float w = 2.0f * (float)M_PI * f / fs, c1 = cosf(w), s1 = sinf(w), c2 = cosf(2 * w), s2 = sinf(2 * w);
+    float sh = 0, l = 0, r = 0;
+    for (int j = 0; j < n; j++) {
+      int k = idx[j];
+      float v = stageDb(st[k], c1, s1, c2, s2);
+      if (k < kShared) sh += v; else if (k < kShared + kGeqBands) l += v; else r += v;
+    }
+    float v = sh + (l > r ? l : r);
+    if (v > best) best = v;
+  };
+  for (int i = 0; i < NG; i++) evalAt(20.0f * powf(1000.0f, i / (float)(NG - 1)));
+  for (int j = 0; j < n; j++) {
+    float f = centers[idx[j]];
+    if (f > 0 && f < 0.5f * fs) evalAt(f);
+  }
+  return best;
+}
+
+// ความดังเฉลี่ยที่ EQ เพิ่ม/ลด (dB) เฉลี่ยแบบ log 40 Hz–12 kHz (น้ำหนักเท่ากันทุกอ็อกเทฟ) ใช้ชดเชยความดังตอน A/B
+inline float avgEqDb(const Targets& T, float fs) {
+  const int NG = 48;
+  float acc = 0;
+  for (int i = 0; i < NG; i++) {
+    const float f = 40.0f * powf(300.0f, i / (float)(NG - 1));
+    const float w = 2.0f * (float)M_PI * f / fs, c1 = cosf(w), s1 = sinf(w), c2 = cosf(2 * w), s2 = sinf(2 * w);
+    float sh = 0, l = 0, r = 0;
+    for (int k = 0; k < kStages; k++) {
+      if (isIdentity(T.st[k])) continue;
+      const float v = stageDb(T.st[k], c1, s1, c2, s2);
+      if (k < kShared) sh += v; else if (k < kShared + kGeqBands) l += v; else r += v;
+    }
+    acc += powf(10.0f, (sh + 0.5f * (l + r)) * 0.1f);   // เฉลี่ยแบบพลังงาน (ตรงกับความดังที่หูได้ยินกว่าเฉลี่ย dB)
+  }
+  return 10.0f * log10f(acc / NG);
+}
+
+inline void buildTargets(const Mix& m, float fs, Targets& T) {
+  float cen[kStages];
+  for (int k = 0; k < kStages; k++) { T.st[k] = kIdentity; cen[k] = 0; }
+  // ช่อง 0 (Low cut เดิม) ว่างไว้ ไม่มีผลกับเสียงแล้ว
+  // ช่อง 12..15 (ครอสโอเวอร์แบบต่ออนุกรมรุ่นก่อน) ว่างไว้ · ครอสโอเวอร์ใช้แบบขนานด้านล่าง
+  // ครอสโอเวอร์ LR4 (24 dB/oct): Butterworth Q 0.7071 สองตัวต่อกันในแต่ละทาง
+  T.xc[0] = coef(LP, m.xlo, 0, 0.7071f, fs);
+  T.xc[1] = coef(HP, m.mlo, 0, 0.7071f, fs);
+  T.xc[2] = coef(LP, m.mhi, 0, 0.7071f, fs);
+  T.xc[3] = coef(HP, m.xhi, 0, 0.7071f, fs);
+  for (int i = 0; i < 3; i++) T.xg[i] = (m.xb >> i) & 1 ? 1.0f : 0.0f;
+  T.xon = (m.xb & 7) != 7;
+  T.st[1] = coef(LS, m.tbf, m.tb, 0.7f, fs);  cen[1] = m.tbf;
+  T.st[2] = coef(PK, m.tmf, m.tm, 0.7f, fs);  cen[2] = m.tmf;
+  T.st[3] = coef(HS, m.ttf, m.tt, 0.7f, fs);  cen[3] = m.ttf;
+  if (m.peqOn)
+    for (int i = 0; i < m.nPeq && i < kPeqMax; i++) {
+      const PeqPoint& p = m.peq[i];
+      T.st[4 + i] = coef(p.t, p.f, p.g, p.q, fs); cen[4 + i] = p.f;
+    }
+  if (m.geqOn)
+    for (int i = 0; i < kGeqBands; i++) {
+      T.st[kShared + i] = coef(PK, kGeqFreq[i], m.gl[i], 4.32f, fs);
+      T.st[kShared + kGeqBands + i] = coef(PK, kGeqFreq[i], m.gr[i], 4.32f, fs);
+      cen[kShared + i] = cen[kShared + kGeqBands + i] = kGeqFreq[i];
+    }
+  T.peakDb = peakDb(T.st, cen, fs);
+  T.headroomDb = (m.autoHr && T.peakDb > 0) ? -T.peakDb : 0;
+  T.pre = 1.0f;   // Trim ถอดออกแล้ว (กันเกนซ่อนอยู่โดยไม่เห็นในหน้าเว็บ)
+  T.post = m.mute ? 0.0f : dbToLin(T.headroomDb + m.fader);
+  T.mono = m.mono ? 1.0f : 0.0f;
+  T.balL = m.bal > 0 ? dbToLin(-m.bal) : 1.0f;   // ลดอย่างเดียว ไม่เคยเกิน 1
+  T.balR = m.bal < 0 ? dbToLin(m.bal) : 1.0f;
+}
+
+// ---- ตัวประมวลผลแบบบล็อก (รันในเธรดเสียง) ----
+class Processor {
+ public:
+  void reset(float fs) {
+    fs_ = fs;
+    alpha_ = 1.0f - expf(-(float)kBlock / (fs * kSmoothSec));
+    for (int k = 0; k < kStages; k++) {
+      cur_[k] = tgt_[k] = kIdentity; settled_[k] = true; ident_[k] = true;
+      memset(s_[k], 0, sizeof(s_[k]));
+    }
+    preC_ = preT_ = 1; postC_ = postT_ = 0; outC_ = outT_ = 0;
+    monoC_ = monoT_ = 0; blC_ = blT_ = brC_ = brT_ = 1;
+    lgain_ = 1; lgrMin_ = 1;
+    for (int k = 0; k < kLook; k++) { lenv_[k] = 1.0f; ldl_[k] = ldr_[k] = 0; }
+    dqh_ = 0; dqn_ = 0; lt_ = 0; li_ = 0;
+    fadeT_ = 1; fadeInc_ = (float)kBlock / (fs * 2.5f);   // เฟดเข้า 2.5 วินาที (เริ่มเมื่อเรียก startFadeIn)
+    lrel_ = 1.0f - expf(-1.0f / (fs * 0.080f));
+    lrelK_ = expf(-1.0f / (fs * 0.080f)); ld_ = 0;      // ปล่อย ~80 ms
+  }
+  // เปลี่ยนเป้าหมาย (เรียกที่ต้นบล็อกเท่านั้น)
+  void setTargets(const Targets& T) {
+    for (int k = 0; k < kStages; k++) {
+      if (memcmp(&tgt_[k], &T.st[k], sizeof(Coef)) != 0) settled_[k] = false;
+      tgt_[k] = T.st[k]; ident_[k] = isIdentity(T.st[k]);
+    }
+    preT_ = T.pre; postT_ = T.post;
+    monoT_ = T.mono; blT_ = T.balL; brT_ = T.balR;
+    // ครอสโอเวอร์: เริ่มทำงานจากสถานะ "เปิดครบ" แล้วค่อย ๆ ไล่เกนไปหาเป้า (ไม่มีเสียงป๊อก)
+    memcpy(xc_, T.xc, sizeof(xc_));
+    for (int i = 0; i < 3; i++) xgT_[i] = T.xg[i];
+    xon_ = T.xon;
+    if (xon_ && !xact_) { xact_ = true; memset(xs_, 0, sizeof(xs_)); for (int i = 0; i < 3; i++) xgC_[i] = 1.0f; }
+    if (!xon_) for (int i = 0; i < 3; i++) xgT_[i] = 1.0f;
+  }
+  // เกนขาออกเพิ่มเติม: ระดับเสียงมือถือ * เพดานเสียง (ค่อย ๆ เปลี่ยนเหมือนกัน)
+  void setOutGain(float g) { outT_ = g; }
+  // เสียงค่อย ๆ ดังขึ้นจากเงียบ (เรียกเมื่อเพลงเริ่มหลังเงียบนาน: เปิดเครื่อง/ต่อมือถือใหม่) กันลำโพงกระชาก
+  void startFadeIn() { fadeT_ = 0; }
+  // เพดานขาออก (สัดส่วนของ full scale) ใช้ตอน saturate เป็น int16
+  void setLimit(float lin) { limit_ = clampf(lin, 0, 1); }
+
+  int activeStages() const { return active_; }
+
+  // L, R: บัฟเฟอร์ float ยาว kBlock ค่าในช่วง ±1
+  void processBlock(float* L, float* R) {
+    const float a = alpha_;
+    // 1) การเลื่อนสัมประสิทธิ์เข้าหาเป้า ย้ายไปทำในขั้นที่ 3 (ไล่ค่าทีละตัวอย่าง ไม่มี zipper)
+    // 1.5) Mono: ผสมซ้าย/ขวาเข้าหากันแบบค่อย ๆ เปลี่ยน (m=1: ทั้งสองข้าง = (L+R)/2) ปิดอยู่ = ไม่แตะเลย
+    {
+      const float mN = step(monoC_, monoT_);
+      if (monoC_ == 1.0f && mN == 1.0f) {                 // โมโนเต็มที่: สองข้างเท่ากันพอดีทุกบิต
+        for (int i = 0; i < kBlock; i++) { const float c = 0.5f * (L[i] + R[i]); L[i] = c; R[i] = c; }
+      } else if (monoC_ != 0.0f || mN != 0.0f) {
+        for (int i = 0; i < kBlock; i++) {
+          const float h = 0.5f * (monoC_ + (mN - monoC_) * ((i + 1) * (1.0f / kBlock)));
+          const float l = L[i], r = R[i];
+          L[i] = l + h * (r - l); R[i] = r + h * (l - r);
+        }
+      }
+      monoC_ = mN;
+    }
+    // 2) Trim (ไล่เกนเชิงเส้นภายในบล็อก)
+    float preN = step(preC_, preT_);
+    ramp(L, R, preC_, preN); preC_ = preN;
+    // 3) ตัวกรอง ข้ามตัวที่เป็น identity และนิ่งแล้ว (ผลเท่าเดิมทุกบิต)
+    int act = 0;
+    for (int k = 0; k < kStages; k++) {
+      if (settled_[k] && ident_[k]) continue;
+      act++;
+      if (!settled_[k]) {   // ค่ากำลังเปลี่ยน: เลื่อนเข้าหาเป้า แล้วไล่ค่าในบล็อกนี้ทีละตัวอย่าง
+        const Coef c0 = cur_[k];
+        Coef& c = cur_[k]; const Coef& t = tgt_[k];
+        c.b0 += a * (t.b0 - c.b0); c.b1 += a * (t.b1 - c.b1); c.b2 += a * (t.b2 - c.b2);
+        c.a1 += a * (t.a1 - c.a1); c.a2 += a * (t.a2 - c.a2);
+        const float d = fabsf(t.b0 - c.b0) + fabsf(t.b1 - c.b1) + fabsf(t.b2 - c.b2) + fabsf(t.a1 - c.a1) + fabsf(t.a2 - c.a2);
+        const bool done = d < 1e-5f;
+        if (done) c = t;
+        if (k < kShared) { biquadRamp(c0, c, L, s_[k][0]); biquadRamp(c0, c, R, s_[k][1]); }
+        else if (k < kShared + kGeqBands) biquadRamp(c0, c, L, s_[k][0]);
+        else biquadRamp(c0, c, R, s_[k][0]);
+        if (done) { settled_[k] = true; if (ident_[k]) memset(s_[k], 0, sizeof(s_[k])); }
+        continue;
+      }
+      const Coef c = cur_[k];
+      if (k < kShared) { biquad(c, L, s_[k][0]); biquad(c, R, s_[k][1]); }
+      else if (k < kShared + kGeqBands) biquad(c, L, s_[k][0]);
+      else biquad(c, R, s_[k][0]);
+    }
+    active_ = act;
+    // 3.5) ครอสโอเวอร์ทดสอบลำโพง (แยก 3 ทางขนาน แล้วรวมเฉพาะช่องที่เปิด)
+    if (xact_) {
+      float gN[3]; bool allOne = true;
+      for (int i = 0; i < 3; i++) { gN[i] = step(xgC_[i], xgT_[i]); if (gN[i] != 1.0f) allOne = false; }
+      for (int ch = 0; ch < 2; ch++) {
+        float* x = ch ? R : L;
+        memcpy(xa_, x, sizeof(xa_)); memcpy(xb_, x, sizeof(xb_)); memcpy(xh_, x, sizeof(xh_));
+        biquad(xc_[0], xa_, xs_[ch][0]); biquad(xc_[0], xa_, xs_[ch][1]);
+        biquad(xc_[1], xb_, xs_[ch][2]); biquad(xc_[1], xb_, xs_[ch][3]);
+        biquad(xc_[2], xb_, xs_[ch][4]); biquad(xc_[2], xb_, xs_[ch][5]);
+        biquad(xc_[3], xh_, xs_[ch][6]); biquad(xc_[3], xh_, xs_[ch][7]);
+        for (int i = 0; i < kBlock; i++) {
+          const float t = (i + 1) * (1.0f / kBlock);
+          const float g0 = xgC_[0] + (gN[0] - xgC_[0]) * t, g1 = xgC_[1] + (gN[1] - xgC_[1]) * t, g2 = xgC_[2] + (gN[2] - xgC_[2]) * t;
+          x[i] = g0 * xa_[i] + g1 * xb_[i] + g2 * xh_[i];
+        }
+      }
+      for (int i = 0; i < 3; i++) xgC_[i] = gN[i];
+      if (!xon_ && allOne) xact_ = false;   // กลับมาเปิดครบแล้ว: ผ่านตรง
+    }
+    // 4) headroom*fader*mute และระดับเสียงมือถือ*เพดาน
+    float postN = step(postC_, postT_), outN = step(outC_, outT_);
+    const float fN = fadeT_ + fadeInc_ < 1.0f ? fadeT_ + fadeInc_ : 1.0f;   // เส้นโค้งกำลังสอง: ต้นเบามาก แล้วค่อยเร็วขึ้น
+    const float blN = step(blC_, blT_), brN = step(brC_, brT_);   // บาลานซ์ (ค่อย ๆ เปลี่ยนเหมือนเกนอื่น)
+    const float a0 = postC_ * outC_ * fadeT_ * fadeT_, a1 = postN * outN * fN * fN;
+    if (blC_ == 1.0f && blN == 1.0f && brC_ == 1.0f && brN == 1.0f) ramp(L, R, a0, a1);   // ตรงกลาง: เหมือนเดิมทุกบิต
+    else ramp2(L, R, a0 * blC_, a1 * blN, a0 * brC_, a1 * brN);
+    postC_ = postN; outC_ = outN; fadeT_ = fN; blC_ = blN; brC_ = brN;
+    // 5) ลิมิตเตอร์ปลายทางแบบมองล่วงหน้า (look-ahead ~1.4 ms):
+    //    หน่วงเสียง kLook-1 ตัวอย่าง แล้วไล่เกนลงเป็นเส้นตรงให้ถึงระดับที่ต้องการพอดีตอนพีกออกมา
+    //    (ไม่กระชากทันทีแบบเดิม ซึ่งตัดรูปคลื่นจนได้ยินเป็นเสียงแคร็ก) แล้วค่อย ๆ ปล่อย (~80 ms)
+    //    need[n] = เกนที่ตัวอย่าง n ต้องการ · wMin = ค่าน้อยสุดในหน้าต่าง kHold ตัวอย่างล่าสุด (มองล่วงหน้า + ค้าง)
+    //    เกน = ค่าเฉลี่ยของ wMin ในหน้าต่าง kLook ล่าสุด → ไม่เกิน need ของตัวอย่างที่กำลังออก (หน่วง kLook-1) เสมอ
+    const float thr = limit_ * 0.97f;
+    // เก็บสถานะเป็น d = 1 - เกน (ปล่อยแบบ d *= relK) ไม่ใช่ g += (1-g)*rel ซึ่งค้างที่ 0.9999 เพราะปัดเศษ float
+    float d = ld_, gmin = 1.0f, sum = 0;
+    for (int k = 0; k < kLook; k++) sum += lenv_[k];   // คำนวณผลรวมใหม่ทุกบล็อก กันเลขทศนิยมเพี้ยนสะสม
+    const float invN = 1.0f / kLook;
+    for (int i = 0; i < kBlock; i++) {
+      const float pk = fmaxf(fabsf(L[i]), fabsf(R[i]));
+      const float nd = pk > thr ? thr / pk : 1.0f;
+      // ค่าน้อยสุดในหน้าต่าง kHold ตัวอย่าง ด้วยคิวเรียงค่า (monotonic deque) เวลาคงที่ต่อตัวอย่าง
+      // (ไม่ไล่หาใหม่ทั้งหน้าต่าง ซึ่งกรณีแย่สุดกิน CPU จนเสียงสะดุดได้)
+      while (dqn_ > 0) {                                   // ทิ้งท้ายคิวที่ >= ค่าใหม่ (ไม่มีวันเป็นค่าน้อยสุดอีก)
+        int b = dqh_ + dqn_ - 1; if (b >= kHold) b -= kHold;
+        if (dqv_[b] >= nd) dqn_--; else break;
+      }
+      { int b = dqh_ + dqn_; if (b >= kHold) b -= kHold; dqv_[b] = nd; dqt_[b] = lt_; dqn_++; }
+      while ((uint16_t)(lt_ - dqt_[dqh_]) >= (uint16_t)kHold) { dqh_ = dqh_ + 1 < kHold ? dqh_ + 1 : 0; dqn_--; }   // หมดอายุ
+      const float wmin = dqv_[dqh_];
+      lt_++;
+      sum += wmin - lenv_[li_]; lenv_[li_] = wmin;
+      const float da = 1.0f - sum * invN, dr = d * lrelK_;   // ลดตามที่ต้องการ (attack) / ปล่อยช้า ๆ (release)
+      d = da > dr ? da : dr;
+      float g = 1.0f - d;
+      const int ri = li_ + 1 < kLook ? li_ + 1 : 0;      // ตัวอย่างที่เข้ามาเมื่อ kLook-1 ตัวอย่างก่อน
+      const float yl = ldl_[ri], yr = ldr_[ri];
+      ldl_[li_] = L[i]; ldr_[li_] = R[i];
+      // ด่านสุดท้าย: ตัวอย่างที่กำลังออกห้ามเกินเพดานแม้แต่เศษปัด (ปกติไม่ทำงาน ต่างแค่ระดับ 1e-6)
+      const float po = fmaxf(fabsf(yl), fabsf(yr));
+      if (po * g > thr) g = thr / po;
+      L[i] = yl * g; R[i] = yr * g;
+      li_ = ri;
+      if (g < gmin) gmin = g;
+    }
+    if (d < 1e-5f) d = 0;                                 // กลับมาผ่านตรงพอดี (ต่างไม่ถึง 0.0001 dB)
+    ld_ = d; lgain_ = 1.0f - d;
+    if (gmin < lgrMin_) lgrMin_ = gmin;
+  }
+  // ลิมิตเตอร์ลดเสียงมากสุดกี่ dB ตั้งแต่อ่านครั้งก่อน (0 = ไม่ได้ทำงาน) แล้วรีเซ็ต
+  float limiterGain() const { return lgain_; }   // สำหรับ !selftest
+  float takeLimiterDb() { float v = 20.0f * log10f(lgrMin_ > 1e-6f ? lgrMin_ : 1e-6f); lgrMin_ = 1.0f; return v; }
+
+  // แปลงกลับ int16 แบบ saturate ไม่ให้เกินเพดาน
+  void toInt16(const float* L, const float* R, int16_t* out) const {
+    const float lim = limit_ * 32767.0f;
+    for (int i = 0; i < kBlock; i++) {
+      float l = L[i] * 32768.0f, r = R[i] * 32768.0f;
+      if (!(l == l)) l = 0;  // NaN
+      if (!(r == r)) r = 0;
+      l = l > lim ? lim : (l < -lim ? -lim : l);
+      r = r > lim ? lim : (r < -lim ? -lim : r);
+      out[2 * i] = (int16_t)lrintf(l); out[2 * i + 1] = (int16_t)lrintf(r);
+    }
+  }
+  static void fromInt16(const int16_t* in, float* L, float* R) {
+    for (int i = 0; i < kBlock; i++) { L[i] = in[2 * i] * (1.0f / 32768.0f); R[i] = in[2 * i + 1] * (1.0f / 32768.0f); }
+  }
+
+ private:
+  float step(float cur, float tgt) const {
+    float n = cur + alpha_ * (tgt - cur);
+    return fabsf(tgt - n) < 1e-6f ? tgt : n;
+  }
+  static void ramp2(float* L, float* R, float l0, float l1, float r0, float r1) {   // เกนแยกซ้าย/ขวา
+    const float dl = (l1 - l0) * (1.0f / kBlock), dr = (r1 - r0) * (1.0f / kBlock);
+    for (int i = 0; i < kBlock; i++) { L[i] *= l0 + dl * (i + 1); R[i] *= r0 + dr * (i + 1); }
+  }
+  static void ramp(float* L, float* R, float g0, float g1) {
+    if (g0 == g1) {
+      if (g0 == 1.0f) return;
+      for (int i = 0; i < kBlock; i++) { L[i] *= g0; R[i] *= g0; }
+      return;
+    }
+    float d = (g1 - g0) / kBlock, g = g0;
+    for (int i = 0; i < kBlock; i++) { g += d; L[i] *= g; R[i] *= g; }
+  }
+  // Transposed Direct Form II
+  static void biquad(const Coef& c, float* x, float* s) {
+    float s1 = s[0], s2 = s[1];
+    const float b0 = c.b0, b1 = c.b1, b2 = c.b2, a1 = c.a1, a2 = c.a2;
+    for (int i = 0; i < kBlock; i++) {
+      float in = x[i];
+      float y = b0 * in + s1;
+      s1 = b1 * in - a1 * y + s2;
+      s2 = b2 * in - a2 * y;
+      x[i] = y;
+    }
+    // กัน denormal
+    if (fabsf(s1) < 1e-20f) s1 = 0;
+    if (fabsf(s2) < 1e-20f) s2 = 0;
+    s[0] = s1; s[1] = s2;
+  }
+  // ตัวกรองที่ค่ากำลังเปลี่ยน: ไล่สัมประสิทธิ์จาก c0 ไป c1 ทีละตัวอย่าง (ไม่กระโดดทุกบล็อก = ไม่มีเสียงซ่า/zipper
+  // ซึ่งได้ยินชัดกับตัวกรองย่านสูง เช่น shelf 6 kHz) ตรงกับ biquadRamp ใน eq-mixer.html
+  static void biquadRamp(const Coef& c0, const Coef& c1, float* x, float* s) {
+    float s1 = s[0], s2 = s[1];
+    float b0 = c0.b0, b1 = c0.b1, b2 = c0.b2, a1 = c0.a1, a2 = c0.a2;
+    const float k = 1.0f / kBlock;
+    const float d0 = (c1.b0 - b0) * k, d1 = (c1.b1 - b1) * k, d2 = (c1.b2 - b2) * k, d3 = (c1.a1 - a1) * k, d4 = (c1.a2 - a2) * k;
+    for (int i = 0; i < kBlock; i++) {
+      b0 += d0; b1 += d1; b2 += d2; a1 += d3; a2 += d4;
+      const float in = x[i], y = b0 * in + s1;
+      s1 = b1 * in - a1 * y + s2;
+      s2 = b2 * in - a2 * y;
+      x[i] = y;
+    }
+    if (fabsf(s1) < 1e-20f) s1 = 0;
+    if (fabsf(s2) < 1e-20f) s2 = 0;
+    s[0] = s1; s[1] = s2;
+  }
+
+  float fs_ = 44100, alpha_ = 0.1f;
+  Coef cur_[kStages], tgt_[kStages];
+  bool settled_[kStages], ident_[kStages];
+  float s_[kStages][2][2];
+  float preC_ = 1, preT_ = 1, postC_ = 0, postT_ = 0, outC_ = 0, outT_ = 0, limit_ = 1;
+  float fadeT_ = 1, fadeInc_ = 0;
+  float monoC_ = 0, monoT_ = 0, blC_ = 1, blT_ = 1, brC_ = 1, brT_ = 1;   // Mono / บาลานซ์
+  float lgain_ = 1, lgrMin_ = 1, lrel_ = 0.0003f;   // ลิมิตเตอร์
+  float lrelK_ = 0.9997f, ld_ = 0;                   // ld_ = 1 - เกนปัจจุบัน
+  static const int kLook = 64;                       // มองล่วงหน้า 64 ตัวอย่าง (หน่วง 63 = 1.4 ms ที่ 44.1 kHz)
+  static const int kHold = 768;                      // ค้างเกนไว้ 17 ms (ยาวกว่าครึ่งคลื่นเบสต่ำสุด ~30 Hz) ไม่ให้เกนกระเพื่อมตามคลื่นเบสทีละลูก
+  float dqv_[kHold], lenv_[kLook], ldl_[kLook], ldr_[kLook];   // คิวค่าเกนที่ต้องการ (ค่า) + บัฟเฟอร์หน่วง
+  uint16_t dqt_[kHold], lt_ = 0;                                // เวลา (ลำดับตัวอย่าง วนรอบ 65536) ของแต่ละค่าในคิว
+  int li_ = 0, dqh_ = 0, dqn_ = 0;
+  // ครอสโอเวอร์แบบขนาน
+  Coef xc_[4] = {kIdentity, kIdentity, kIdentity, kIdentity};
+  float xs_[2][8][2] = {};
+  float xgC_[3] = {1, 1, 1}, xgT_[3] = {1, 1, 1};
+  bool xon_ = false, xact_ = false;
+  float xa_[kBlock], xb_[kBlock], xh_[kBlock];
+  int active_ = 0;
+};
+
+}  // namespace eq
