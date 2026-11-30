@@ -1002,8 +1002,14 @@ $('bypass').onclick = () => {
 const cv = $('resp'), ctx = cv.getContext('2d');
 let dragIdx = -1;
 const Y_DB = 18;
-function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-function geom() { const r = cv.getBoundingClientRect(); return { w: r.width, h: r.height, padL: 34, padB: 18 }; }
+// สีจากธีม: จำไว้ (อ่าน getComputedStyle ทุกเฟรมช้ามากบนมือถือ → กราฟกระตุก) ล้างเมื่อเปลี่ยนธีม
+const cssCache = new Map();
+function css(v) { let c = cssCache.get(v); if (c === undefined) { c = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); cssCache.set(v, c); } return c; }
+// ขนาดกราฟ: จำไว้ อัปเดตเมื่อขนาดเปลี่ยนจริงเท่านั้น (ไม่วัดใหม่ทุกเฟรม ซึ่งบังคับให้เบราว์เซอร์จัดหน้าใหม่ทุกเฟรม)
+const sizeOf = new Map();
+const sizeRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(es => { es.forEach(e => sizeOf.set(e.target, { w: e.contentRect.width, h: e.contentRect.height })); requestAnimationFrame(() => { draw(); drawSpec(); }); }) : null;
+function boxSize(el) { let s = sizeOf.get(el); if (!s || !sizeRO || !s.w) { const r = el.getBoundingClientRect(); s = { w: r.width, h: r.height }; if (sizeRO) { if (!sizeOf.has(el)) sizeRO.observe(el); sizeOf.set(el, s); } } return s; }
+function geom() { const s = boxSize(cv); return { w: s.w, h: s.h, padL: 34, padB: 18 }; }
 const xOf = (f, g) => g.padL + logPos(f, 20, 20000) * (g.w - g.padL - 6);
 const fOf = (x, g) => logVal(Math.min(1, Math.max(0, (x - g.padL) / (g.w - g.padL - 6))), 20, 20000);
 const yOf = (db, g) => 6 + (Y_DB - db) / (2 * Y_DB) * (g.h - g.padB - 12);
@@ -1114,7 +1120,7 @@ function setSpectrum(a, b, lim) {
 // แอนิเมชัน 60 fps: ขึ้นเร็ว (~25 ms) ลงนุ่ม (~150 ms) ไม่กระตุกแม้ข้อมูลมาเป็นช่วง ๆ
 function specFrame(now) {
   const dt = Math.min(0.1, (now - specT0) / 1000); specT0 = now;
-  const up = 1 - Math.exp(-dt / 0.025), down = 1 - Math.exp(-dt / 0.15);
+  const up = 1 - Math.exp(-dt / 0.06), down = 1 - Math.exp(-dt / 0.2);   // นุ่มขึ้น: ข้อมูลมา ~20 ครั้ง/วิ ถ้าไวเกินจะเห็นกระโดดเป็นขั้น
   let moving = false;
   const step = (cur, tgt) => { for (let i = 0; i < EQ.NB; i++) { const e = tgt[i] - cur[i]; if (Math.abs(e) > 0.05) moving = true; cur[i] += e * (e > 0 ? up : down); } };
   if (specIn && tgtIn) { step(specIn, tgtIn); step(specOut, tgtOut); }
@@ -1128,16 +1134,19 @@ function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; lvPk = -99;
 function drawLevel() {
   const pos = db => Math.max(0, Math.min(100, (db + 40) / 40 * 100));
   const now = performance.now();
-  if (!specOut) { $('lvFill').style.width = '0'; $('lvTxt').textContent = '—'; $('lvTxt').style.color = ''; lvPk = -99; return; }
+  if (!specOut) { if (lvCache.t !== '—') { $('lvFill').style.width = '0'; $('lvTxt').textContent = '—'; $('lvTxt').style.color = ''; Object.assign(lvCache, { w: '0', t: '—', tc: '', c: '' }); } lvPk = -99; return; }
   const pk = Math.max(...specOut);
   if (pk >= lvPk) { lvPk = pk; lvPkT = now; } else if (now - lvPkT > 1200) lvPk = Math.max(pk, lvPk - 0.4);   // ค้าง 1.2 วิ แล้วค่อยลด
   const lvl = lvPk > -3 ? ['เสี่ยงแตก!', '--bad'] : lvPk > -12 ? ['ใกล้เต็ม', '--warn'] : pk > -80 ? ['ปลอดภัย', '--ok'] : ['เงียบ', '--dim'];
   const col = pk > -3 ? css('--bad') : pk > -12 ? css('--warn') : css('--ok');
-  $('lvFill').style.width = pos(pk) + '%'; $('lvFill').style.background = col;
-
-  $('lvTxt').textContent = lvl[0] + (lvPk > -80 ? ' ' + fmtDb(Math.round(lvPk)) + ' dB' : '');
-  $('lvTxt').style.color = css(lvl[1]);
+  // เขียนลงหน้าเฉพาะเมื่อค่าเปลี่ยน (เขียนทุกเฟรม = เบราว์เซอร์จัดหน้าใหม่ทุกเฟรม → กระตุกบนมือถือ)
+  const w = pos(pk).toFixed(1) + '%', txt = lvl[0] + (lvPk > -80 ? ' ' + fmtDb(Math.round(lvPk)) + ' dB' : ''), tcol = css(lvl[1]);
+  if (lvCache.w !== w) { lvCache.w = w; $('lvFill').style.width = w; }
+  if (lvCache.c !== col) { lvCache.c = col; $('lvFill').style.background = col; }
+  if (lvCache.t !== txt) { lvCache.t = txt; $('lvTxt').textContent = txt; }
+  if (lvCache.tc !== tcol) { lvCache.tc = tcol; $('lvTxt').style.color = tcol; }
 }
+const lvCache = {};
 // ---------- RTA หลังเส้น EQ (แบบ X32): ความดังของเพลงที่เข้ามาแต่ละย่าน · สเกลแยก -80..-8 dBFS ----------
 const rcv = $('rta'), rctx = rcv.getContext('2d');
 const RTA_TOP = -8, RTA_BOT = -80;
@@ -1162,8 +1171,8 @@ function drawRta() {
 window.addEventListener('resize', drawRta);
 function drawSpec() {
   drawLevel(); drawRta();
-  const r = scv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  const g = { w: r.width, h: r.height, padL: 34, padB: 18 };
+  const r = boxSize(scv), dpr = window.devicePixelRatio || 1;   // ขนาดที่จำไว้ ไม่วัดใหม่ทุกเฟรม
+  const g = { w: r.w, h: r.h, padL: 34, padB: 18 };
   if (!g.w) return;
   if (scv.width !== Math.round(g.w * dpr) || scv.height !== Math.round(g.h * dpr)) { scv.width = Math.round(g.w * dpr); scv.height = Math.round(g.h * dpr); }
   sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, g.w, g.h);
@@ -1225,6 +1234,7 @@ const renders = [
 const THEMES = ['auto', 'light', 'dark'], THEME_NAME = { auto: 'อัตโนมัติ', light: 'สว่าง', dark: 'มืด' };
 function applyTheme(t) {
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  cssCache.clear();
   $('themeBtn').textContent = 'ธีม: ' + THEME_NAME[t];
   store.set('eqtheme', t);
   draw(); drawSpec(); renderGeq();   // กราฟและแถบ GEQ อ่านสีจากธีม ต้องวาดใหม่
@@ -1233,7 +1243,7 @@ $('themeBtn').onclick = () => {
   const cur = store.get('eqtheme') || 'auto';
   applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
 };
-matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if ((store.get('eqtheme') || 'auto') === 'auto') { draw(); drawSpec(); renderGeq(); } });
+matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { cssCache.clear(); if ((store.get('eqtheme') || 'auto') === 'auto') { draw(); drawSpec(); renderGeq(); } });
 
 // ความถี่ของ TONE (แถบแบบ log)
 const TONE_F = { tbf: ['bf', 30, 300, 100], tmf: ['mf', 300, 5000, 1000], ttf: ['tf', 2000, 16000, 8000] };
