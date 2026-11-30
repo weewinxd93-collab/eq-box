@@ -73,6 +73,7 @@ static volatile float cpuLoad = 0;  // % ของเวลาบล็อกท
 static volatile int activeStages = 0;
 static volatile uint32_t underruns = 0;
 static volatile float limHoldDb = 0;   // ลิมิตเตอร์ลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
+static volatile float bassHoldDb = 0;  // คุมเบสลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
 static float ceilingDb = CEILING_DEFAULT_DB;
 static float lastHeadroom = 0, lastPeak = 0;
 static uint32_t dirtySince = 0;
@@ -199,6 +200,7 @@ void dspTask(void*) {
     if (cap) for (int i = 0; i < eq::kBlock; i++) specRe[base + i] = 0.5f * (L[i] + R[i]);
     dsp.processBlock(L, R);
     { float ld = dsp.takeLimiterDb(); if (ld < limHoldDb) limHoldDb = ld; }
+    { float bd = dsp.takeBassDb(); if (bd < bassHoldDb) bassHoldDb = bd; }
     if (cap) {
       for (int i = 0; i < eq::kBlock; i++) specIm[base + i] = 0.5f * (L[i] + R[i]);
       if (base + eq::kBlock >= spec::N) { specFill = 0; __sync_synchronize(); specFull = true; }
@@ -238,7 +240,7 @@ static void pushTargets() {
   if (m.fader > ceilingDb) m.fader = ceilingDb;   // เพดาน = ขีดสูงสุดของ Main
   eq::buildTargets(m, (float)sampleRate, t);
   if (abActive()) {   // A/B: เสียงต้นฉบับจริงตามที่เข้ามา (ปิด EQ/ครอสโอเวอร์ทั้งหมด ไม่เพิ่ม/ลดความดัง) คงค่าของลำโพง Main/Mute/Mono/บาลานซ์
-    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal;
+    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal; f.bassOn = m.bassOn; f.bassThr = m.bassThr;   // คุมเบสยังทำงาน (กันลำโพง)
     abMatchDb = 0;
     eq::buildTargets(f, (float)sampleRate, t);
   }
@@ -300,6 +302,7 @@ static bool parseMix(const char* body, size_t len, eq::Mix& out) {
   m.xlo = numOr(o["xlo"], 250); m.xhi = numOr(o["xhi"], 3000);
   m.mlo = numOr(o["mlo"], 250); m.mhi = numOr(o["mhi"], 3000);
   m.mono = boolOr(o["mono"], false); m.bal = numOr(o["bal"], 0);
+  m.bassOn = boolOr(o["bassOn"], true); m.bassThr = numOr(o["bassThr"], -10);
   eq::sanitize(m);
   out = m;
   return true;
@@ -323,6 +326,7 @@ static String mixToJson(const eq::Mix& m) {
   doc["xb"] = m.xb; doc["xlo"] = m.xlo; doc["xhi"] = m.xhi;
   doc["mlo"] = m.mlo; doc["mhi"] = m.mhi;
   doc["mono"] = m.mono; doc["bal"] = m.bal;
+  doc["bassOn"] = m.bassOn; doc["bassThr"] = m.bassThr;
   String s; serializeJson(doc, s);
   return s;
 }
@@ -437,7 +441,8 @@ static void selfTest(int s) {
   auto rnd = [&]() { x = x * 1664525u + 1013904223u; return (float)(x >> 8) * (1.0f / 8388608.0f) - 1.0f; };
   const float fs = 44100;
   p->reset(fs);
-  eq::buildTargets(eq::Mix(), fs, *T);
+  eq::Mix base; base.bassOn = false;      // ข้อ 1-6 ทดสอบโดยปิดคุมเบส (ข้อ 7 ทดสอบคุมเบสโดยเฉพาะ)
+  eq::buildTargets(base, fs, *T);
   p->setTargets(*T); p->setOutGain(1.0f); p->setLimit(1.0f);
   for (int b = 0; b < 400; b++) { memset(L, 0, sizeof(float) * eq::kBlock); memset(R, 0, sizeof(float) * eq::kBlock); p->processBlock(L, R); }
   memset(pL, 0, sizeof(float) * eq::kBlock); memset(pR, 0, sizeof(float) * eq::kBlock);
@@ -476,7 +481,7 @@ static void selfTest(int s) {
   // 5) Mono: ซ้ายต้องเท่าขวาทุกตัวอย่าง · 6) บาลานซ์ +6: ซ้าย/ขวา = -6 dB (ลดอย่างเดียว)
   float d5 = 0, r6 = 0;
   {
-    eq::Mix mm; mm.mono = true; eq::buildTargets(mm, fs, *T); p->setTargets(*T);
+    eq::Mix mm; mm.bassOn = false; mm.mono = true; eq::buildTargets(mm, fs, *T); p->setTargets(*T);
     run(100, [](float r, int n) { return 0.3f * sinf(n * 0.03f); }, m4, nullptr, nullptr, nullptr);
     for (int i = 0; i < eq::kBlock; i++) d5 = fmaxf(d5, fabsf(L[i] - R[i]));
     mm.bal = 6; eq::buildTargets(mm, fs, *T); p->setTargets(*T);
@@ -484,16 +489,31 @@ static void selfTest(int s) {
     float pl = 0, pr = 0; for (int i = 0; i < eq::kBlock; i++) { pl = fmaxf(pl, fabsf(L[i])); pr = fmaxf(pr, fabsf(R[i])); }
     r6 = pr > 0 ? 20.0f * log10f(pl / pr) : 0;
   }
+  // 7) คุมเบส (ระดับ -10 dBFS): (ก) เบส 60 Hz ดังเกือบเต็ม → ต้องถูกกดลงใกล้ -10 · (ข) 2 kHz ดัง → ต้องไม่ถูกกด
+  float b7 = 0, h7 = 0;
+  {
+    eq::Mix mb; mb.bassOn = true; mb.bassThr = -10; eq::buildTargets(mb, fs, *T); p->setTargets(*T);
+    run(200, [](float r, int n) { return 0.89f * sinf(6.2831853f * 60.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    float pk = 0; for (int i = 0; i < eq::kBlock; i++) pk = fmaxf(pk, fabsf(L[i]));
+    run(30, [](float r, int n) { return 0.89f * sinf(6.2831853f * 60.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    for (int i = 0; i < eq::kBlock; i++) pk = fmaxf(pk, fabsf(L[i]));
+    b7 = 20.0f * log10f(pk > 1e-6f ? pk : 1e-6f);
+    run(300, [](float r, int n) { return 0.7f * sinf(6.2831853f * 2000.0f * n / 44100.0f); }, m4, nullptr, nullptr, nullptr);
+    float ph = 0; for (int i = 0; i < eq::kBlock; i++) ph = fmaxf(ph, fabsf(L[i]));
+    h7 = 20.0f * log10f(ph / 0.7f);
+  }
+  const bool ok7 = b7 < -7.0f && b7 > -11.5f && fabsf(h7) < 0.3f;
   const bool ok5 = d5 == 0, ok6 = fabsf(r6 + 6.0f) < 0.01f;
   const bool ok1 = d1 == 0, ok2 = m2 <= thr * 1.000001f && m3 <= thr * 1.000001f, ok4 = g4 == 1.0f && d4 == 0 && ok5 && ok6;
   const float blockUs = 1e6f * eq::kBlock / fs;
-  String r = String("@selftest ") + (ok1 && ok2 && ok4 ? "PASS" : "FAIL") +
+  String r = String("@selftest ") + (ok1 && ok2 && ok4 && ok7 ? "PASS" : "FAIL") +
     " | 1)passthrough diff=" + String(d1, 9) + (ok1 ? " ok" : " BAD") +
     " | 2)loud max=" + String(20.0f * log10f(fmaxf(m2, m3)), 3) + "dBFS ceil=" + String(20.0f * log10f(thr), 3) + (ok2 ? " ok" : " BAD") +
     " | 3)cpu avg=" + String(t3sum / 600) + "us max=" + String(t3max) + "us of " + String(blockUs, 0) + "us" +
     " | 4)gain=" + String(g4, 7) + " diff=" + String(d4, 9) + (g4 == 1.0f && d4 == 0 ? " ok" : " BAD") +
     " | 5)mono L-R=" + String(d5, 9) + (ok5 ? " ok" : " BAD") +
     " | 6)bal+6 L/R=" + String(r6, 2) + "dB" + (ok6 ? " ok" : " BAD") +
+    " | 7)bass60Hz=" + String(b7, 1) + "dBFS(thr-10) 2kHz=" + String(h7, 2) + "dB" + (ok7 ? " ok" : " BAD") +
     " | heap=" + String(ESP.getFreeHeap());
   delete p; delete T; free(buf);
   reply(s, r);
@@ -528,7 +548,7 @@ static void handleLine(int s, String l) {
     String saved = prefs.getString((String("p") + n).c_str(), "");
     eq::Mix m;
     if (!saved.length() || !parseMix(saved.c_str(), saved.length(), m)) { reply(s, "@err empty"); return; }
-    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal;   // ค่าของลำโพงคงเดิม
+    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr;   // ค่าของลำโพงคงเดิม
     mix = m;
     pushTargets();
     dirty = true; dirtySince = millis();
@@ -699,6 +719,7 @@ void loop() {
     sl += '|';
     for (int b = 0; b < eq::kGeqBands; b++) { if (b) sl += ','; sl += (int)lroundf(eq::clampf(bandOut[b], -99, 12)); }
     sl += '|'; sl += String(limHoldDb, 1); limHoldDb = 0;   // ลิมิตเตอร์ลดกี่ dB
+    sl += '|'; sl += String(bassHoldDb, 1); bassHoldDb = 0;  // คุมเบสลดกี่ dB
     if (specWant) reply(specDest, sl);
     specResult = false;
     __sync_synchronize();
