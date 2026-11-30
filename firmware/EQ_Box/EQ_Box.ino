@@ -54,6 +54,7 @@ extern "C" bool bleInUse(void) { return true; }
 #define SAVE_DELAY_MS    3000            // รอค่านิ่งก่อนเขียน NVS (ถนอมแฟลช)
 #define DSP_CORE         1
 #define SPP_CHUNK        512             // ส่งคำตอบทาง SPP ทีละไม่เกิน 512 ไบต์
+#define USE_SPP          0               // 0 = ปิด Bluetooth Serial (ไม่ได้ใช้: มือถือ/คอมต่อ BLE, สาย USB ยังใช้ได้) คืนหน่วยความจำให้บลูทูธเสียง · 1 = เปิด
 
 // ---------------- ออบเจ็กต์ ----------------
 I2SStream i2s;
@@ -387,6 +388,10 @@ static void sppCallback(esp_spp_cb_event_t ev, esp_spp_cb_param_t* p) {
 }
 
 static void sppBegin() {
+#if !USE_SPP
+  Serial.println("SPP disabled (USE_SPP 0): control via BLE / USB only");   // ประหยัดหน่วยความจำให้บลูทูธเสียง
+  return;
+#endif
   sppIn = xStreamBufferCreate(2048, 1);
   esp_err_t e1 = esp_spp_register_callback(sppCallback);
   esp_spp_cfg_t cfg = BT_SPP_DEFAULT_CONFIG();
@@ -615,7 +620,7 @@ static void pollInput() {
   }
   uint8_t buf[128];
   size_t n;
-  while ((n = xStreamBufferReceive(sppIn, buf, sizeof buf, 0)) > 0) {
+  while (sppIn && (n = xStreamBufferReceive(sppIn, buf, sizeof buf, 0)) > 0) {   // ปิด SPP = ไม่มีบัฟเฟอร์
     for (size_t i = 0; i < n; i++) {
       char c = (char)buf[i];
       if (c == '\n') { handleLine(FROM_SPP, sppLine); sppLine = ""; }
