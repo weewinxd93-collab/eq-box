@@ -244,7 +244,7 @@ static void pushTargets() {
   if (m.fader > ceilingDb) m.fader = ceilingDb;   // เพดาน = ขีดสูงสุดของ Main
   eq::buildTargets(m, (float)sampleRate, t);
   if (abActive()) {   // A/B: เสียงต้นฉบับจริงตามที่เข้ามา (ปิด EQ/ครอสโอเวอร์ทั้งหมด ไม่เพิ่ม/ลดความดัง) คงค่าของลำโพง Main/Mute/Mono/บาลานซ์
-    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal; f.bassOn = m.bassOn; f.bassThr = m.bassThr; f.subOn = m.subOn; f.agcOn = m.agcOn;   // คุมเบส/ตัดเบสลึก/AGC ยังทำงาน (กันลำโพง + ความดังเท่าเดิม)
+    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal; f.bassOn = m.bassOn; f.bassThr = m.bassThr; f.subOn = m.subOn; f.agcOn = m.agcOn; f.outMax = m.outMax;   // คุมเบส/ตัดเบสลึก/AGC ยังทำงาน (กันลำโพง + ความดังเท่าเดิม)
     abMatchDb = 0;
     eq::buildTargets(f, (float)sampleRate, t);
   }
@@ -316,7 +316,7 @@ static bool parseMix(const char* body, size_t len, eq::Mix& out, const eq::Mix& 
   m.mlo = numOr(o["mlo"], m.mlo); m.mhi = numOr(o["mhi"], m.mhi);
   m.mono = boolOr(o["mono"], m.mono); m.bal = numOr(o["bal"], m.bal);
   m.bassOn = boolOr(o["bassOn"], m.bassOn); m.bassThr = numOr(o["bassThr"], m.bassThr);
-  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn);
+  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn); m.outMax = numOr(o["outMax"], m.outMax);
   eq::sanitize(m);
   out = m;
   return true;
@@ -341,7 +341,7 @@ static String mixToJson(const eq::Mix& m) {
   doc["mlo"] = m.mlo; doc["mhi"] = m.mhi;
   doc["mono"] = m.mono; doc["bal"] = m.bal;
   doc["bassOn"] = m.bassOn; doc["bassThr"] = m.bassThr;
-  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn;
+  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn; doc["outMax"] = m.outMax;
   String s; serializeJson(doc, s);
   return s;
 }
@@ -590,7 +590,7 @@ static void handleLine(int s, String l) {
     String saved = prefs.getString((String("p") + n).c_str(), "");
     eq::Mix m;
     if (!saved.length() || !parseMix(saved.c_str(), saved.length(), m)) { reply(s, "@err empty"); return; }
-    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn;   // ค่าของลำโพงคงเดิม
+    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax;   // ค่าของลำโพงคงเดิม
     mix = m;
     pushTargets();
     dirty = true; dirtySince = millis();
