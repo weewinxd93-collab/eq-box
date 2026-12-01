@@ -83,11 +83,11 @@ static void gattsCb(esp_gatts_cb_event_t e, esp_gatt_if_t ifc, esp_ble_gatts_cb_
       break;
     case ESP_GATTS_CONNECT_EVT:
       connId = p->connect.conn_id; mtu = 23; notifyOn = false; connChanged = true;
-      {  // ขอให้มือถือคุยห่างขึ้น (30–50 ms) และรอ 6 วินาทีก่อนตัดว่าหลุด
-         // วิทยุตัวเดียวต้องแบ่งเวลาให้เพลง (A2DP) ด้วย: ค่าเดิมของมือถือถี่/รอสั้น → BLE หลุดบ่อยระหว่างเล่นเพลง
+      {  // ขอช่วงคุย 15–30 ms และรอ 6 วินาทีก่อนตัดว่าหลุด (วิทยุตัวเดียวต้องแบ่งเวลาให้เพลง A2DP ด้วย)
+         // เคยตั้ง 30–50 ms: ข้อความยาว (โหลดช่องบันทึก ~550 ไบต์) ส่งไม่ทัน → หน้าเว็บได้แค่เสียง จุด EQ ไม่มา
         esp_ble_conn_update_params_t cp = {};
         memcpy(cp.bda, p->connect.remote_bda, sizeof(esp_bd_addr_t));
-        cp.min_int = 0x18; cp.max_int = 0x28; cp.latency = 0; cp.timeout = 600;   // หน่วย 1.25 ms / 10 ms
+        cp.min_int = 0x0C; cp.max_int = 0x18; cp.latency = 0; cp.timeout = 600;   // หน่วย 1.25 ms / 10 ms
         esp_ble_gap_update_conn_params(&cp);
       }
       break;
@@ -145,7 +145,7 @@ inline void send(const String& s) {
   // วิทยุยุ่ง (congested) หรือคิวเต็ม: รอแล้วส่งก้อนเดิมซ้ำ (เดิมเลิกส่งกลางคัน → คำตอบยาว เช่นโหลดช่องบันทึก หายไปทั้งบรรทัด)
   uint32_t t0 = millis();
   while (off < len && ready()) {
-    if (millis() - t0 > 1500) break;   // รอนานสุด 1.5 วินาทีต่อข้อความ (ไม่ให้ค้าง)
+    if (millis() - t0 > 5000) break;   // รอนานสุด 5 วินาทีต่อข้อความ (ไม่ให้ค้าง) · ข้อความยาวที่ MTU 23 ต้องส่ง ~30 ชิ้น
     if (congested) { delay(5); continue; }
     size_t n = len - off > chunk ? chunk : len - off;
     if (esp_ble_gatts_send_indicate(gattsIf, connId, handles[IDX_TX_VAL], n, (uint8_t*)d + off, false) != ESP_OK) { delay(5); continue; }
