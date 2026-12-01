@@ -83,13 +83,7 @@ static void gattsCb(esp_gatts_cb_event_t e, esp_gatt_if_t ifc, esp_ble_gatts_cb_
       break;
     case ESP_GATTS_CONNECT_EVT:
       connId = p->connect.conn_id; mtu = 23; notifyOn = false; connChanged = true;
-      {  // ขอช่วงคุย 15–30 ms และรอ 6 วินาทีก่อนตัดว่าหลุด (วิทยุตัวเดียวต้องแบ่งเวลาให้เพลง A2DP ด้วย)
-         // เคยตั้ง 30–50 ms: ข้อความยาว (โหลดช่องบันทึก ~550 ไบต์) ส่งไม่ทัน → หน้าเว็บได้แค่เสียง จุด EQ ไม่มา
-        esp_ble_conn_update_params_t cp = {};
-        memcpy(cp.bda, p->connect.remote_bda, sizeof(esp_bd_addr_t));
-        cp.min_int = 0x0C; cp.max_int = 0x18; cp.latency = 0; cp.timeout = 600;   // หน่วย 1.25 ms / 10 ms
-        esp_ble_gap_update_conn_params(&cp);
-      }
+      // ไม่บังคับช่วงคุยแล้ว ให้มือถือเลือกเองเหมือนเวอร์ชันแรก (ลองบังคับแล้วหน้าเว็บช้า/โหลดช่องบันทึกไม่ครบ)
       break;
     case ESP_GATTS_DISCONNECT_EVT:
       connId = 0xFFFF; notifyOn = false; connChanged = true; congested = false;
@@ -141,14 +135,19 @@ inline void send(const String& s) {
   if (!ready()) return;
   const uint8_t* d = (const uint8_t*)s.c_str();
   size_t len = s.length(), off = 0;
-  const size_t chunk = mtu > 3 ? mtu - 3 : 20;
-  // วิทยุยุ่ง (congested) หรือคิวเต็ม: รอแล้วส่งก้อนเดิมซ้ำ (เดิมเลิกส่งกลางคัน → คำตอบยาว เช่นโหลดช่องบันทึก หายไปทั้งบรรทัด)
-  uint32_t t0 = millis();
+  // ชิ้นละไม่เกิน 180 ไบต์: Android ตัดค่าที่ยาวเกิน 512 ไบต์ทิ้ง (MTU 517 → ชิ้น 514 ขาดไป 2 ไบต์)
+  // ข้อความยาว เช่น ค่าในช่องบันทึก ~545 ไบต์ จึงเสียบนมือถือ (คอมไม่เป็น) → โหลดได้แค่เสียง รูปแบบ EQ ไม่มา
+  size_t chunk = mtu > 3 ? mtu - 3 : 20;
+  if (chunk > 180) chunk = 180;
+  // ส่งต่อกันทันทีแบบเวอร์ชันแรก (ไลบรารีบลูทูธต่อคิวให้เอง) · ไม่หยุดรอตอนวิทยุยุ่ง: เคยลองรอแล้วกล่องค้างนานจนหน้าเว็บหน่วง
+  // ส่งไม่เข้าคิว: ลองซ้ำได้ไม่กี่ครั้งสั้น ๆ (รวมไม่เกิน ~20 ms)
+  int fails = 0;
   while (off < len && ready()) {
-    if (millis() - t0 > 5000) break;   // รอนานสุด 5 วินาทีต่อข้อความ (ไม่ให้ค้าง) · ข้อความยาวที่ MTU 23 ต้องส่ง ~30 ชิ้น
-    if (congested) { delay(5); continue; }
     size_t n = len - off > chunk ? chunk : len - off;
-    if (esp_ble_gatts_send_indicate(gattsIf, connId, handles[IDX_TX_VAL], n, (uint8_t*)d + off, false) != ESP_OK) { delay(5); continue; }
+    if (esp_ble_gatts_send_indicate(gattsIf, connId, handles[IDX_TX_VAL], n, (uint8_t*)d + off, false) != ESP_OK) {
+      if (++fails > 10) break;
+      delay(2); continue;
+    }
     off += n;
   }
 }
