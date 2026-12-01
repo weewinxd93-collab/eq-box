@@ -974,6 +974,9 @@ async function pullFromBox() {
   const r = await request('!get', '@mix');
   let m = null;
   if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} }
+  for (let t = 0; !m && t < 3 && link.port; t++) {   // คำตอบยาวอาจขาดกลางทางทางบลูทูธ: ขอซ้ำ
+    const r2 = await request('!get', '@mix'); if (r2) { try { m = EQ.sanitize(JSON.parse(r2)); } catch (e) {} }
+  }
   if (!m) { $('boxNote').textContent = 'อ่านค่าจากกล่องไม่สำเร็จ · หน้าเว็บจะไม่ส่งค่าเข้ากล่องจนกว่าจะปรับเอง'; return false; }
   clearTimeout(sendTimer); sendTimer = 0; dirty = false;   // ยกเลิกค่าที่รอส่งค้างอยู่
   mix = m; $('peqList').innerHTML = ''; renderAll(); changed(false);
@@ -1822,7 +1825,12 @@ document.querySelectorAll('.pslot .psave').forEach(b => b.onclick = async () => 
 document.querySelectorAll('.pslot .pload').forEach(b => b.onclick = async () => {
   const n = Number(b.dataset.n);
   let m = null;
-  if (link.port) { sentMix = null; const r = await request('!pload ' + n, '@mix'); if (r) { try { m = EQ.sanitize(JSON.parse(r)); } catch (e) {} } }
+  const parse = r => { if (!r) return null; try { return EQ.sanitize(JSON.parse(r)); } catch (e) { return null; } };
+  if (link.port) {
+    sentMix = null; m = parse(await request('!pload ' + n, '@mix'));
+    // คำตอบยาวขาดกลางทางทางบลูทูธ (กล่องโหลดเสียงแล้ว แต่หน้าจออ่านไม่ได้ → จุด EQ ไม่ขึ้น): ขอค่าที่กล่องใช้อยู่ซ้ำ
+    for (let t = 0; !m && t < 3 && link.port && presetHas[n - 1]; t++) m = parse(await request('!get', '@mix'));
+  }
   else { try { const s = store.get('eqpreset' + n); if (s) m = EQ.sanitize(JSON.parse(s)); } catch (e) {} }
   if (!m) { presetNote('ช่อง ' + n + ' ว่างหรือโหลดไม่ได้'); return; }
   m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax;   // ค่าของลำโพงไม่เปลี่ยน (Main/Mute/Mono/บาลานซ์/คุมเบส/ตัดเบสลึก/AGC/ส่งออกดังสุด)
