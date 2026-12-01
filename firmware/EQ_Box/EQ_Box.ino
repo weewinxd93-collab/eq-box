@@ -366,6 +366,7 @@ static String statusJson() {
   doc["gaps"] = gaps;
   doc["boot"] = bootReason;
   doc["up"] = millis() / 1000;
+  doc["mtu"] = bleu::connected() ? (int)bleu::mtu : 0;   // ขนาดชิ้นข้อมูล BLE (23 = เล็กสุด ส่งช้า)
   doc["headroom"] = lastHeadroom;
   doc["ceiling"] = ceilingDb;
   doc["tone"] = toneName(toneActive() ? toneType : 0); doc["toneDb"] = (float)toneDb;
@@ -799,9 +800,9 @@ void loop() {
   if (dirty && now - dirtySince > SAVE_DELAY_MS) saveNow();
   if (now - tLog > 5000) {
     tLog = now;
-    Serial.printf("cpu=%.1f%% stages=%d heap=%u min=%u maxBlock=%u bt=%d spp=%d ble=%d rate=%u underruns=%u gaps=%u boot=%s up=%us\n",
+    Serial.printf("cpu=%.1f%% stages=%d heap=%u min=%u maxBlock=%u bt=%d spp=%d ble=%d rate=%u underruns=%u gaps=%u boot=%s up=%us mtu=%d\n",
                   cpuLoad, activeStages, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
-                  (int)a2dp.is_connected(), sppHandle ? 1 : 0, (int)bleu::connected(), sampleRate, underruns, gaps, bootReason, (unsigned)(millis() / 1000));
+                  (int)a2dp.is_connected(), sppHandle ? 1 : 0, (int)bleu::connected(), sampleRate, underruns, gaps, bootReason, (unsigned)(millis() / 1000), bleu::connected() ? (int)bleu::mtu : 0);
   }
   delay(2);
 }
