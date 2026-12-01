@@ -45,6 +45,7 @@ static volatile uint16_t mtu = 23;
 static volatile bool notifyOn = false;
 static volatile bool mtuChanged = false;         // loop แจ้ง "@mtu N" ให้หน้าเว็บรู้ขนาดก้อนที่ส่งได้
 static volatile bool connChanged = false;
+static volatile bool congested = false;   // คิวส่งของ BLE เต็ม (รอให้ว่างก่อนส่งต่อ)
 static uint8_t advPending = 0;
 static char devName[32] = "EQ-Box";
 
@@ -91,8 +92,11 @@ static void gattsCb(esp_gatts_cb_event_t e, esp_gatt_if_t ifc, esp_ble_gatts_cb_
       }
       break;
     case ESP_GATTS_DISCONNECT_EVT:
-      connId = 0xFFFF; notifyOn = false; connChanged = true;
+      connId = 0xFFFF; notifyOn = false; connChanged = true; congested = false;
       startAdv();                                   // ให้เครื่องอื่นต่อได้อีก
+      break;
+    case ESP_GATTS_CONGEST_EVT:
+      congested = p->congest.congested;
       break;
     case ESP_GATTS_MTU_EVT:
       mtu = p->mtu.mtu; mtuChanged = true;
@@ -138,9 +142,13 @@ inline void send(const String& s) {
   const uint8_t* d = (const uint8_t*)s.c_str();
   size_t len = s.length(), off = 0;
   const size_t chunk = mtu > 3 ? mtu - 3 : 20;
-  while (off < len) {
+  // วิทยุยุ่ง (congested) หรือคิวเต็ม: รอแล้วส่งก้อนเดิมซ้ำ (เดิมเลิกส่งกลางคัน → คำตอบยาว เช่นโหลดช่องบันทึก หายไปทั้งบรรทัด)
+  uint32_t t0 = millis();
+  while (off < len && ready()) {
+    if (millis() - t0 > 1500) break;   // รอนานสุด 1.5 วินาทีต่อข้อความ (ไม่ให้ค้าง)
+    if (congested) { delay(5); continue; }
     size_t n = len - off > chunk ? chunk : len - off;
-    if (esp_ble_gatts_send_indicate(gattsIf, connId, handles[IDX_TX_VAL], n, (uint8_t*)d + off, false) != ESP_OK) break;
+    if (esp_ble_gatts_send_indicate(gattsIf, connId, handles[IDX_TX_VAL], n, (uint8_t*)d + off, false) != ESP_OK) { delay(5); continue; }
     off += n;
   }
 }
