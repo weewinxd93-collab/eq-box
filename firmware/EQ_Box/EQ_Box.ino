@@ -72,6 +72,8 @@ static volatile bool rateChanged = false;
 static volatile float cpuLoad = 0;  // % ของเวลาบล็อกที่ใช้ประมวลผล
 static volatile int activeStages = 0;
 static volatile uint32_t underruns = 0;
+static volatile uint32_t gaps = 0;      // เพลงมาไม่ทันกลางเพลง (เติมเงียบ = เสียงแครก/ขาด) นับเฉพาะตอนมีเพลงเล่นอยู่
+static const char* bootReason = "?";    // สาเหตุที่เปิดเครื่องครั้งล่าสุด (brownout = ไฟตก)
 static volatile float limHoldDb = 0;   // ลิมิตเตอร์ลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
 static volatile float bassHoldDb = 0;  // คุมเบสลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
 static float ceilingDb = CEILING_DEFAULT_DB;
@@ -153,6 +155,7 @@ void dspTask(void*) {
       // ข้อมูลไม่ครบ: เติมเงียบ (กัน DMA เล่นซ้ำบัฟเฟอร์เก่า)
       memset((uint8_t*)inBuf + got, 0, BLOCK_BYTES - got);
       if (got == 0 && !gen) underruns++;
+      if (!gen && quietBlocks == 0) gaps++;   // บล็อกก่อนหน้ายังมีเพลง แต่บล็อกนี้ขาด = นับ 1 ครั้งต่อการสะดุด (หยุดเพลงเองก็นับ 1)
     }
     // เพลงเริ่มหลังเงียบ > 2 วินาที (เปิดเครื่อง / ต่อมือถือใหม่ / หยุดเพลงนาน): ค่อย ๆ เพิ่มเสียง
     if (got == 0 && !gen) { if (quietBlocks < (1u << 20)) quietBlocks++; }
@@ -360,6 +363,9 @@ static String statusJson() {
   doc["cpu"] = cpuLoad;
   doc["stages"] = activeStages;
   doc["underruns"] = underruns;
+  doc["gaps"] = gaps;
+  doc["boot"] = bootReason;
+  doc["up"] = millis() / 1000;
   doc["headroom"] = lastHeadroom;
   doc["ceiling"] = ceilingDb;
   doc["tone"] = toneName(toneActive() ? toneType : 0); doc["toneDb"] = (float)toneDb;
@@ -707,7 +713,16 @@ static void loadConfig() {
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("\nEQ-Box start, heap=%u\n", ESP.getFreeHeap());
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: bootReason = "poweron"; break;   // เสียบไฟใหม่
+    case ESP_RST_BROWNOUT: bootReason = "brownout"; break; // ไฟตก (แหล่งจ่ายไม่พอ/สายหลวม/ช็อต)
+    case ESP_RST_PANIC: bootReason = "panic"; break;       // โปรแกรมพัง
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: bootReason = "watchdog"; break;
+    case ESP_RST_SW: bootReason = "software"; break;
+    case ESP_RST_EXT: bootReason = "button"; break;        // กดปุ่ม EN
+    default: bootReason = "other"; break;
+  }
+  Serial.printf("\nEQ-Box start (%s), heap=%u\n", bootReason, ESP.getFreeHeap());
 
   // 1) โหลดค่าจาก NVS
   prefs.begin("eqbox", false);
@@ -727,7 +742,7 @@ void setup() {
   i2s.begin(cfg);
 
   // 3) DSP บน core 1
-  sbuf = xStreamBufferCreate(BLOCK_BYTES * 24, BLOCK_BYTES);   // 12 KB (~70 ms) + I2S 35 ms = ทนบลูทูธสะดุดได้ ~100 ms
+  sbuf = xStreamBufferCreate(BLOCK_BYTES * 36, BLOCK_BYTES);   // 18 KB (~105 ms) + I2S 35 ms = ทนบลูทูธสะดุดได้ ~140 ms
   pushTargets();
   xTaskCreatePinnedToCore(dspTask, "dsp", 4096, nullptr, configMAX_PRIORITIES - 2, nullptr, DSP_CORE);
   xTaskCreatePinnedToCore(specTask, "spec", 3072, nullptr, 1, nullptr, 0);
@@ -757,7 +772,9 @@ void loop() {
     sl += '|'; sl += String(limHoldDb, 1); limHoldDb = 0;   // ลิมิตเตอร์ลดกี่ dB
     sl += '|'; sl += String(bassHoldDb, 1); bassHoldDb = 0;  // คุมเบสลดกี่ dB
     sl += '|'; sl += String(dsp.agcDb(), 1);                  // AGC ปรับความดังกี่ dB
-    if (specWant) reply(specDest, sl);
+    // ทางบลูทูธส่งแค่ ~8 ครั้ง/วินาที (เดิม ~20) ให้วิทยุมีเวลารับเพลงมากขึ้น · สาย USB ส่งเต็มอัตรา
+    static uint32_t tSpec = 0;
+    if (specWant && (specDest == FROM_USB || now - tSpec >= 120)) { tSpec = now; reply(specDest, sl); }
     specResult = false;
     __sync_synchronize();
     specFull = false;          // ให้ DSP เก็บชุดใหม่
@@ -782,9 +799,9 @@ void loop() {
   if (dirty && now - dirtySince > SAVE_DELAY_MS) saveNow();
   if (now - tLog > 5000) {
     tLog = now;
-    Serial.printf("cpu=%.1f%% stages=%d heap=%u min=%u maxBlock=%u bt=%d spp=%d ble=%d rate=%u underruns=%u\n",
+    Serial.printf("cpu=%.1f%% stages=%d heap=%u min=%u maxBlock=%u bt=%d spp=%d ble=%d rate=%u underruns=%u gaps=%u boot=%s up=%us\n",
                   cpuLoad, activeStages, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
-                  (int)a2dp.is_connected(), sppHandle ? 1 : 0, (int)bleu::connected(), sampleRate, underruns);
+                  (int)a2dp.is_connected(), sppHandle ? 1 : 0, (int)bleu::connected(), sampleRate, underruns, gaps, bootReason, (unsigned)(millis() / 1000));
   }
   delay(2);
 }
