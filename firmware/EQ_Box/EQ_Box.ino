@@ -72,7 +72,9 @@ static volatile bool rateChanged = false;
 static volatile float cpuLoad = 0;  // % ของเวลาบล็อกที่ใช้ประมวลผล
 static volatile int activeStages = 0;
 static volatile uint32_t underruns = 0;
-static volatile uint32_t gaps = 0;      // เพลงมาไม่ทันกลางเพลง (เติมเงียบ = เสียงแครก/ขาด) นับเฉพาะตอนมีเพลงเล่นอยู่
+static volatile uint32_t gaps = 0;
+static volatile uint32_t dspMaxUs = 0, loopMaxUs = 0;
+static volatile uint32_t tSetUs = 0, tRecvUs = 0, tWriteUs = 0, tPushUs = 0;   // ตัวจับเวลาแยกขั้น (นานสุด อ่านแล้วรีเซ็ต)   // เวลาประมวลผลบล็อกนานสุด / ช่วงห่างรอบนานสุด (บล็อก = 2902 us) อ่านแล้วรีเซ็ต      // เพลงมาไม่ทันกลางเพลง (เติมเงียบ = เสียงแครก/ขาด) นับเฉพาะตอนมีเพลงเล่นอยู่
 static const char* bootReason = "?";    // สาเหตุที่เปิดเครื่องครั้งล่าสุด (brownout = ไฟตก)
 static volatile float limHoldDb = 0;   // ลิมิตเตอร์ลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
 static volatile float bassHoldDb = 0;  // คุมเบสลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
@@ -142,7 +144,7 @@ void dspTask(void*) {
       AudioInfo info(fs, 2, 16);
       i2s.setAudioInfo(info);          // ให้ I2S ตรงกับความถี่ใหม่ (44.1k/48k)
     }
-    if (stagingReady) { dsp.setTargets(staging); __sync_synchronize(); stagingReady = false; }
+    if (stagingReady) { const uint32_t a = micros(); dsp.setTargets(staging); __sync_synchronize(); stagingReady = false; const uint32_t d = micros() - a; if (d > tSetUs) tSetUs = d; }
     dsp.setOutGain(outGain);
     dsp.setLimit(limitLin);
 
@@ -150,7 +152,9 @@ void dspTask(void*) {
     const bool tOn = toneActive();
     if (tOn) toneCur = toneType; else if (toneType != 0) toneType = 0;   // หมดเวลา = ปิด
     const bool gen = tOn || toneAmp > 1e-5f || musGain < 1.0f;
+    const uint32_t tr0 = micros();
     size_t got = xStreamBufferReceive(sbuf, inBuf, BLOCK_BYTES, gen ? 0 : pdMS_TO_TICKS(20));
+    { const uint32_t d = micros() - tr0; if (gen && d > tRecvUs) tRecvUs = d; }
     if (got < BLOCK_BYTES) {
       // ข้อมูลไม่ครบ: เติมเงียบ (กัน DMA เล่นซ้ำบัฟเฟอร์เก่า)
       memset((uint8_t*)inBuf + got, 0, BLOCK_BYTES - got);
@@ -212,6 +216,8 @@ void dspTask(void*) {
     }
     dsp.toInt16(L, R, outBuf);
     uint32_t dt = micros() - t0;
+    if (dt > dspMaxUs) dspMaxUs = dt;
+    { static uint32_t tPrev = 0; const uint32_t now = micros(); if (tPrev) { const uint32_t g = now - tPrev; if (g > loopMaxUs) loopMaxUs = g; } tPrev = now; }
     accUs += dt; accN++;
     if (accN >= 64) {
       float blockUs = 1e6f * eq::kBlock / fs;
@@ -219,7 +225,7 @@ void dspTask(void*) {
       activeStages = dsp.activeStages();
       accUs = 0; accN = 0;
     }
-    i2s.write((uint8_t*)outBuf, BLOCK_BYTES);   // บล็อกจน DMA ว่าง = จังหวะเวลาจริง
+    { const uint32_t a = micros(); i2s.write((uint8_t*)outBuf, BLOCK_BYTES); const uint32_t d = micros() - a; if (d > tWriteUs) tWriteUs = d; }   // บล็อกจน DMA ว่าง = จังหวะเวลาจริง
   }
 }
 
@@ -239,6 +245,8 @@ void specTask(void*) {
 
 // ---------------- ค่าและเพดาน ----------------
 static void pushTargets() {
+  const uint32_t tp0 = micros();
+  struct PT { uint32_t t0; ~PT() { const uint32_t d = micros() - t0; if (d > tPushUs) tPushUs = d; } } pt{tp0};
   static eq::Targets t;
   eq::Mix m = mix;
   if (m.fader > ceilingDb) m.fader = ceilingDb;   // เพดาน = ขีดสูงสุดของ Main
@@ -364,6 +372,8 @@ static String statusJson() {
   doc["stages"] = activeStages;
   doc["underruns"] = underruns;
   doc["gaps"] = gaps;
+  doc["dspMaxUs"] = dspMaxUs; doc["loopMaxUs"] = loopMaxUs; dspMaxUs = 0; loopMaxUs = 0;
+  doc["tSet"] = tSetUs; doc["tRecv"] = tRecvUs; doc["tWrite"] = tWriteUs; doc["tPush"] = tPushUs; tSetUs = tRecvUs = tWriteUs = tPushUs = 0;
   doc["boot"] = bootReason;
   doc["up"] = millis() / 1000;
   doc["mtu"] = bleu::connected() ? (int)bleu::mtu : 0;   // ขนาดชิ้นข้อมูล BLE (23 = เล็กสุด ส่งช้า)
@@ -739,11 +749,11 @@ void setup() {
   auto cfg = i2s.defaultConfig(TX_MODE);
   cfg.pin_bck = PIN_BCK; cfg.pin_ws = PIN_LCK; cfg.pin_data = PIN_DIN;
   cfg.sample_rate = 44100; cfg.channels = 2; cfg.bits_per_sample = 16;
-  cfg.buffer_count = 6; cfg.buffer_size = 256;   // เฟรม: 6 KB (~35 ms) เหลือ RAM ให้ BLE
+  cfg.buffer_count = 10; cfg.buffer_size = 256;  // เฟรม: 10 KB (~58 ms) ทนการเขียนแฟลชครั้งเดียว (~25–30 ms ชิปหยุด) ได้โดยเสียงไม่ขาด
   i2s.begin(cfg);
 
   // 3) DSP บน core 1
-  sbuf = xStreamBufferCreate(BLOCK_BYTES * 36, BLOCK_BYTES);   // 18 KB (~105 ms) + I2S 35 ms = ทนบลูทูธสะดุดได้ ~140 ms
+  sbuf = xStreamBufferCreate(BLOCK_BYTES * 24, BLOCK_BYTES);   // 12 KB (~70 ms) + I2S 35 ms (วัดแล้วเพลงแทบไม่สะดุด: เหลือหน่วยความจำให้ตัวกรอง SVF)
   pushTargets();
   xTaskCreatePinnedToCore(dspTask, "dsp", 4096, nullptr, configMAX_PRIORITIES - 2, nullptr, DSP_CORE);
   xTaskCreatePinnedToCore(specTask, "spec", 3072, nullptr, 1, nullptr, 0);
@@ -795,7 +805,9 @@ void loop() {
   if (now - tVol > 50) { tVol = now; updateOutGain(); }
   if (rateChanged) { rateChanged = false; pushTargets(); }   // ความถี่เปลี่ยน -> คำนวณสัมประสิทธิ์ใหม่
   { static bool abWas = false; const bool ab = abActive(); if (ab != abWas) { abWas = ab; pushTargets(); } }   // A/B เปิด/หมดเวลา
-  if (dirty && now - dirtySince > SAVE_DELAY_MS) saveNow();
+  // ใช้เวลาปัจจุบัน (ไม่ใช่ now ที่จดก่อน pollInput): เดิม dirtySince ใหม่กว่า now → ลบแล้วติดลบวนเป็นเลขมหาศาล
+  // → บันทึกลงแฟลชทันทีทุกครั้งที่ได้ค่าใหม่ (ระหว่างลาก EQ เขียนแฟลชทุก 0.12 วิ ชิปหยุด ~25 ms ทุกครั้ง = เสียงแครก/ขาด)
+  if (dirty && (int32_t)(millis() - dirtySince) > (int32_t)SAVE_DELAY_MS) saveNow();
   if (now - tLog > 5000) {
     tLog = now;
     Serial.printf("cpu=%.1f%% stages=%d heap=%u min=%u maxBlock=%u bt=%d spp=%d ble=%d rate=%u underruns=%u gaps=%u boot=%s up=%us mtu=%d\n",
