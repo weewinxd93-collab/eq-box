@@ -773,9 +773,7 @@ void loop() {
     sl += '|'; sl += String(limHoldDb, 1); limHoldDb = 0;   // ลิมิตเตอร์ลดกี่ dB
     sl += '|'; sl += String(bassHoldDb, 1); bassHoldDb = 0;  // คุมเบสลดกี่ dB
     sl += '|'; sl += String(dsp.agcDb(), 1);                  // AGC ปรับความดังกี่ dB
-    // ทางบลูทูธส่งแค่ ~8 ครั้ง/วินาที (เดิม ~20) ให้วิทยุมีเวลารับเพลงมากขึ้น · สาย USB ส่งเต็มอัตรา
-    static uint32_t tSpec = 0;
-    if (specWant && (specDest == FROM_USB || now - tSpec >= 120)) { tSpec = now; reply(specDest, sl); }
+    if (specWant) reply(specDest, sl);
     specResult = false;
     __sync_synchronize();
     specFull = false;          // ให้ DSP เก็บชุดใหม่
