@@ -720,12 +720,15 @@ const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_RX = '6e400002-b5a3-f393
 const link = { kind: null, port: null, writer: null, reader: null, rx: null, mtu: 23, buf: '', dec: new TextDecoder(),
   waiters: [], queue: Promise.resolve() };
 function setLink(ok, text) {
+  link.bad = !ok;
   $('stLink').className = 'pill ' + (ok ? 'ok' : 'bad');
   $('stLink').textContent = text || (ok ? 'กล่องออนไลน์' : 'ติดต่อกล่องไม่ได้');
   try { showCeil(); } catch (e) {}   // ต่อ/หลุด: เปิด-ปิดแถบเพดาน
 }
 function onLine(line) {
   if (!line.startsWith('@')) return;
+  link.lastRx = Date.now();                       // กล่องยังส่งข้อมูลมา = ยังต่ออยู่
+  if (link.bad && link.port) setLink(true);       // เคยขึ้นแดงเพราะคำตอบช้า → กลับเป็นเขียวเอง
   if (line.startsWith('@spec ')) {
     const [a, b, lim, bass, agc] = line.slice(6).split('|');
     if (bass !== undefined) showBassGr(Number(bass));
@@ -880,16 +883,18 @@ $('connBtn').onclick = () => link.port ? disconnectBox() : connectBox(false);
 $('connCom').onclick = () => connectBox(true);
 if (hasBle() && 'serial' in navigator) $('connCom').classList.remove('hide');
 // ส่งคำสั่งทีละคำสั่ง (ต่อคิว) แล้วรอคำตอบที่ขึ้นต้นด้วย prefix  คืนส่วนหลัง prefix หรือ null
-function request(cmd, prefix, timeout = 3000) {
+function request(cmd, prefix, timeout = 0) {
   const run = async () => {
     if (!link.port) return null;
     const got = new Promise(resolve => {
-      const x = { prefix, resolve, t: setTimeout(() => { const i = link.waiters.indexOf(x); if (i >= 0) link.waiters.splice(i, 1); resolve(null); }, timeout) };
+      const x = { prefix, resolve, t: setTimeout(() => { const i = link.waiters.indexOf(x); if (i >= 0) link.waiters.splice(i, 1); resolve(null); }, timeout || (link.kind === 'ble' ? 6000 : 3000)) };   // บลูทูธช้ากว่าสาย: รอนานขึ้น
       link.waiters.push(x);
     });
     try { await linkSend(cmd + '\n'); } catch (e) { return null; }
     const line = await got;
-    if (line === null) { setLink(false); return null; }
+    // ไม่ได้คำตอบ: ขึ้น "ติดต่อกล่องไม่ได้" เฉพาะเมื่อกล่องเงียบไปเกิน 5 วินาทีจริง ๆ
+    // (เดิมขึ้นแดงทันทีที่คำตอบเดียวช้า ทั้งที่บลูทูธยังต่ออยู่ → ดูเหมือนกล่องหลุดบ่อย)
+    if (line === null) { if (!(link.lastRx && Date.now() - link.lastRx < 5000)) setLink(false); return null; }
     if (line.startsWith('@err')) return null;
     setLink(true);
     return line.slice(prefix.length).trim();
