@@ -23,7 +23,7 @@ static const int kShared = 1 + 3 + kPeqMax + 4;      // (ว่าง) + tone + 
 static const int kStages = kShared + 2 * kGeqBands;  // 78
 enum XoMode : uint8_t { XO_ALL = 0, XO_LOW, XO_MID, XO_HIGH, XO_N };
 static const char* const kXoName[XO_N] = {"all", "low", "mid", "high"};
-static const float kSmoothSec = 0.060f;              // เปลี่ยนค่าใน ~60 ms (เดิม 20 ms: ดึง EQ เบสแรง ๆ เปลี่ยนเร็วกว่ารอบคลื่นเบส → เสียงแครก)
+static const float kSmoothSec = 0.020f;              // เทียบ setTargetAtTime 20 ms (ลอง 60 ms แล้วของจริงแครกมากขึ้น จึงคืนค่าเดิม)
 
 static const float kGeqFreq[kGeqBands] = {
     20, 25, 31.5f, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
