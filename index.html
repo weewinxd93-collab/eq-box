@@ -347,7 +347,7 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.060;
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020;
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
   const ID = [1,0,0,0,0];
@@ -904,7 +904,7 @@ function request(cmd, prefix, timeout = 0) {
   return p;
 }
 
-// ---------- ส่งค่าไปกล่อง: รวมการเปลี่ยนที่ถี่ไว้ส่งทีเดียว (สูงสุด ~20 ครั้ง/วินาที) ----------
+// ---------- ส่งค่าไปกล่อง: รวมการเปลี่ยนที่ถี่ไว้ส่งทีเดียว (สูงสุด ~8 ครั้ง/วินาที) ----------
 let sendTimer = 0, lastSend = 0, inflight = false, dirty = false;
 // sentMix = ค่าที่กล่องยืนยันล่าสุด · ลาก EQ แล้วส่งเฉพาะที่เปลี่ยน (!mixp สั้น ๆ ไม่กี่สิบไบต์)
 // เดิมส่งครบชุด ~1.2 KB ทุก 0.12 วินาที → วิทยุบลูทูธยุ่งจนเพลงมาไม่ทัน เสียงกระตุก/หาย
@@ -920,7 +920,7 @@ function mixPatch(a, b) {
   }
   return n ? JSON.stringify(p) : null;
 }
-const MIN_GAP = 50;   // ส่งถี่ (ข้อความสั้น) ให้ค่าไหลต่อเนื่อง ไม่กระโดดเป็นขั้น → ลากแรง ๆ ไม่แครก
+const MIN_GAP = 120;
 function scheduleSend() {
   if (mode !== 'box' || !link.port) return;
   dirty = true;
