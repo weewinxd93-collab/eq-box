@@ -501,10 +501,10 @@ static void selfTest(int s) {
   float d5 = 0, r6 = 0;
   {
     eq::Mix mm; mm.bassOn = false; mm.mono = true; eq::buildTargets(mm, fs, *T); p->setTargets(*T);
-    run(100, [](float r, int n) { return 0.3f * sinf(n * 0.03f); }, m4, nullptr, nullptr, nullptr);
+    run(300, [](float r, int n) { return 0.3f * sinf(n * 0.03f); }, m4, nullptr, nullptr, nullptr);
     for (int i = 0; i < eq::kBlock; i++) d5 = fmaxf(d5, fabsf(L[i] - R[i]));
     mm.bal = 6; eq::buildTargets(mm, fs, *T); p->setTargets(*T);
-    run(100, [](float r, int n) { return 0.3f * sinf(n * 0.03f); }, m4, nullptr, nullptr, nullptr);
+    run(300, [](float r, int n) { return 0.3f * sinf(n * 0.03f); }, m4, nullptr, nullptr, nullptr);
     float pl = 0, pr = 0; for (int i = 0; i < eq::kBlock; i++) { pl = fmaxf(pl, fabsf(L[i])); pr = fmaxf(pr, fabsf(R[i])); }
     r6 = pr > 0 ? 20.0f * log10f(pl / pr) : 0;
   }
