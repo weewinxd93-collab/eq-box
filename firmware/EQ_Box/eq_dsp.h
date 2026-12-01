@@ -23,6 +23,7 @@ static const int kShared = 1 + 3 + kPeqMax + 4;      // (ว่าง) + tone + 
 static const int kStages = kShared + 2 * kGeqBands;  // 78
 enum XoMode : uint8_t { XO_ALL = 0, XO_LOW, XO_MID, XO_HIGH, XO_N };
 static const char* const kXoName[XO_N] = {"all", "low", "mid", "high"};
+static const float kGlideSec = 0.120f;              // ตัวกรอง EQ เลื่อนไปถึงค่าใหม่ใน 0.12 วิ ด้วยความเร็วคงที่ (เท่าจังหวะที่หน้าเว็บส่งค่า → ไหลต่อเนื่องตามนิ้ว)
 static const float kSmoothSec = 0.020f;              // เทียบ setTargetAtTime 20 ms (ลอง 60 ms แล้วของจริงแครกมากขึ้น จึงคืนค่าเดิม)
 
 static const float kGeqFreq[kGeqBands] = {
@@ -71,6 +72,37 @@ inline Coef coef(int t, float f, float g, float q, float fs) {
   Coef r = {(float)(b0 / a0), (float)(b1 / a0), (float)(b2 / a0), (float)(a1 / a0), (float)(a2 / a0)};
   return r;
 }
+
+// ---- SVF (state variable filter แบบ trapezoidal ของ Andrew Simper / Cytomic) ----
+// ให้การตอบสนองเท่า RBJ ข้างบน (ต่างไม่เกิน ~0.06 dB) แต่ "ลากค่าระหว่างเล่น" ได้เนียน:
+// สถานะภายในเป็นค่าจริงของตัวกรอง (ไม่ขึ้นกับสัมประสิทธิ์แบบ TDF2) และแม่นในทศนิยม 32 บิตแม้เบสต่ำ Q แคบ
+// out = m0*v0 + m1*v1 + m2*v2 (v1 = band, v2 = low)
+struct Svf { float a1, a2, a3, m0, m1, m2; };
+static const Svf kSvfId = {1, 0, 0, 1, 0, 0};
+// w = สัดส่วนผสม (0 = ผ่านตรง, 1 = ตัวกรองเต็มที่) ใช้ค่อย ๆ เปิด/ปิดตัวกรองที่ไม่มีเกน (HP/LP/notch/BP)
+inline Svf svfCoef(int t, float f, float g, float q, float w, float fs) {
+  f = clampf(f, 1.0f, 0.49f * fs);
+  q = q < 0.05f ? 0.05f : q;
+  // คิดแบบ float (ชิปมี FPU สำหรับ float แต่ double ต้องคำนวณด้วยซอฟต์แวร์ ช้ามาก · SVF แม่นพอใน float)
+  const float A = powf(10.0f, g * 0.025f);
+  float G = tanf((float)M_PI * f / fs), k = 1.0f / q, m0 = 1, m1 = 0, m2 = 0;
+  switch (t) {
+    case PK: k = 1.0f / (q * A); m1 = k * (A * A - 1); break;
+    case LS: G /= sqrtf(A); m1 = k * (A - 1); m2 = A * A - 1; break;
+    case HS: G *= sqrtf(A); m0 = A * A; m1 = k * (1 - A) * A; m2 = 1 - A * A; break;
+    case HP: m1 = -k; m2 = -1; break;
+    case LP: m0 = 0; m2 = 1; break;
+    case NT: m1 = -k; break;
+    case BP: m0 = 0; m1 = k; break;
+    default: break;
+  }
+  m0 = 1 + w * (m0 - 1); m1 *= w; m2 *= w;   // ผสมกับเสียงตรงตาม w (w = 0 ผ่านตรงพอดีทุกบิต)
+  const float a1 = 1.0f / (1.0f + G * (G + k)), a2 = G * a1, a3 = G * a2;
+  Svf r = {a1, a2, a3, m0, m1, m2};
+  return r;
+}
+// ค่าเป้าหมายของตัวกรองแต่ละช่อง (on = false → ไม่ใช้ ผ่านตรง)
+struct StageP { uint8_t t, on; float f, g, q; };
 
 // ขนาดการตอบสนอง (dB) ของ biquad ที่ความถี่ f
 inline double magDb(const Coef& k, double f, double fs) {
@@ -139,7 +171,8 @@ inline void sanitize(Mix& m) {
 
 // ค่าเป้าหมายที่ส่งให้ DSP (คำนวณนอกเธรดเสียง)
 struct Targets {
-  Coef st[kStages];   // 0..15 ใช้ร่วม L/R (12..15 ครอสโอเวอร์), 16..46 GEQ L, 47..77 GEQ R
+  Coef st[kStages];   // 0..15 ใช้ร่วม L/R (12..15 ครอสโอเวอร์), 16..46 GEQ L, 47..77 GEQ R  (ใช้คำนวณกราฟ/จุดสูงสุด)
+  StageP sp[kStages]; // พารามิเตอร์ของช่องเดียวกัน (ตัวประมวลผลเสียงใช้ค่านี้ เลื่อนความถี่/เกน/Q จริงอย่างต่อเนื่อง)
   float pre;          // Trim
   float post;         // headroom * fader * mute (ยังไม่รวมเพดานเสียงและระดับเสียงมือถือ)
   float peakDb;       // จุดสูงสุดของการตอบสนองรวม
@@ -216,7 +249,11 @@ inline float avgEqDb(const Targets& T, float fs) {
 
 inline void buildTargets(const Mix& m, float fs, Targets& T) {
   float cen[kStages];
-  for (int k = 0; k < kStages; k++) { T.st[k] = kIdentity; cen[k] = 0; }
+  for (int k = 0; k < kStages; k++) { T.st[k] = kIdentity; cen[k] = 0; T.sp[k] = {PK, 0, 1000, 0, 0.7f}; }
+  auto P = [&](int k, int t, float f, float g, float q) {   // ตั้งทั้งสัมประสิทธิ์ (กราฟ) และพารามิเตอร์ (เสียง)
+    T.st[k] = coef(t, f, g, q, fs); cen[k] = f;
+    T.sp[k] = {(uint8_t)t, 1, f, typeHasGain(t) ? g : 0.0f, q};   // on = 1 แม้เกน 0 (เลื่อนเกนลง 0 อย่างต่อเนื่อง แล้วค่อยข้าม)
+  };
   // ช่อง 0 (Low cut เดิม) ว่างไว้ ไม่มีผลกับเสียงแล้ว
   // ช่อง 12..15 (ครอสโอเวอร์แบบต่ออนุกรมรุ่นก่อน) ว่างไว้ · ครอสโอเวอร์ใช้แบบขนานด้านล่าง
   // ครอสโอเวอร์ LR4 (24 dB/oct): Butterworth Q 0.7071 สองตัวต่อกันในแต่ละทาง
@@ -227,21 +264,20 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   for (int i = 0; i < 3; i++) T.xg[i] = (m.xb >> i) & 1 ? 1.0f : 0.0f;
   T.xon = (m.xb & 7) != 7;
   if (m.subOn) {   // ตัดเบสลึก 35 Hz: Butterworth ลำดับ 4 (24 dB/oct) ใช้ช่อง 0 และ 12 ที่ว่างอยู่
-    T.st[0] = coef(HP, 35.0f, 0, 0.5412f, fs); T.st[12] = coef(HP, 35.0f, 0, 1.3066f, fs); cen[0] = cen[12] = 35.0f;
+    P(0, HP, 35.0f, 0, 0.5412f); P(12, HP, 35.0f, 0, 1.3066f);
   }
-  T.st[1] = coef(LS, m.tbf, m.tb, 0.7f, fs);  cen[1] = m.tbf;
-  T.st[2] = coef(PK, m.tmf, m.tm, 0.7f, fs);  cen[2] = m.tmf;
-  T.st[3] = coef(HS, m.ttf, m.tt, 0.7f, fs);  cen[3] = m.ttf;
+  P(1, LS, m.tbf, m.tb, 0.7f);
+  P(2, PK, m.tmf, m.tm, 0.7f);
+  P(3, HS, m.ttf, m.tt, 0.7f);
   if (m.peqOn)
     for (int i = 0; i < m.nPeq && i < kPeqMax; i++) {
       const PeqPoint& p = m.peq[i];
-      T.st[4 + i] = coef(p.t, p.f, p.g, p.q, fs); cen[4 + i] = p.f;
+      P(4 + i, p.t, p.f, p.g, p.q);
     }
   if (m.geqOn)
     for (int i = 0; i < kGeqBands; i++) {
-      T.st[kShared + i] = coef(PK, kGeqFreq[i], m.gl[i], 4.32f, fs);
-      T.st[kShared + kGeqBands + i] = coef(PK, kGeqFreq[i], m.gr[i], 4.32f, fs);
-      cen[kShared + i] = cen[kShared + kGeqBands + i] = kGeqFreq[i];
+      P(kShared + i, PK, kGeqFreq[i], m.gl[i], 4.32f);
+      P(kShared + kGeqBands + i, PK, kGeqFreq[i], m.gr[i], 4.32f);
     }
   T.peakDb = peakDb(T.st, cen, fs);
   T.headroomDb = (m.autoHr && T.peakDb > 0) ? -T.peakDb : 0;
@@ -259,15 +295,13 @@ class Processor {
   void reset(float fs) {
     fs_ = fs;
     alpha_ = 1.0f - expf(-(float)kBlock / (fs * kSmoothSec));
-    for (int k = 0; k < kStages; k++) {
-      cur_[k] = tgt_[k] = kIdentity; settled_[k] = true; ident_[k] = true;
-      memset(s_[k], 0, sizeof(s_[k]));
-    }
+    glideN_ = (int)(kGlideSec * fs / kBlock + 0.5f); if (glideN_ < 2) glideN_ = 2; fsS_ = fs;
+    for (int k = 0; k < kStages; k++) st_[k] = StageS();
     preC_ = preT_ = 1; postC_ = postT_ = 0; outC_ = outT_ = 0;
     monoC_ = monoT_ = 0; blC_ = blT_ = brC_ = brT_ = 1;
     // คุมเบส: ตัววัดเบส (LP 150 Hz) + low-shelf 150 Hz ที่ปรับเกนตามความดังเบส
     bgLp_ = coef(LP, 150.0f, 0, 0.7071f, fs); bgLpS_[0] = bgLpS_[1] = 0;
-    bgCoef_ = kIdentity; memset(bgS_, 0, sizeof(bgS_)); bgGr_ = 0; bgGrMin_ = 0; memset(bgPk_, 0, sizeof(bgPk_)); bgPkI_ = 0;
+    bgSvf_ = kSvfId; bgSvfOn_ = false; memset(bgS_, 0, sizeof(bgS_)); bgGr_ = 0; bgGrMin_ = 0; memset(bgPk_, 0, sizeof(bgPk_)); bgPkI_ = 0;
     bgAtk_ = 1.0f - expf(-(float)kBlock / (fs * 0.010f));   // กดลงเร็ว ~10 ms
     bgRel_ = 1.0f - expf(-(float)kBlock / (fs * 0.300f));   // ปล่อยกลับช้า ~300 ms
     bgFs_ = fs;
@@ -284,10 +318,7 @@ class Processor {
   }
   // เปลี่ยนเป้าหมาย (เรียกที่ต้นบล็อกเท่านั้น)
   void setTargets(const Targets& T) {
-    for (int k = 0; k < kStages; k++) {
-      if (memcmp(&tgt_[k], &T.st[k], sizeof(Coef)) != 0) settled_[k] = false;
-      tgt_[k] = T.st[k]; ident_[k] = isIdentity(T.st[k]);
-    }
+    for (int k = 0; k < kStages; k++) stageTarget(st_[k], T.sp[k]);
     preT_ = T.pre; postT_ = T.post;
     monoT_ = T.mono; blT_ = T.balL; brT_ = T.balR;
     bgOn_ = T.bassOn; bgThr_ = T.bassThr; agcOn_ = T.agcOn; trimT_ = T.outTrim;
@@ -346,28 +377,20 @@ class Processor {
     float preN = step(preC_, preT_);
     ramp(L, R, preC_, preN); preC_ = preN;
     // 3) ตัวกรอง ข้ามตัวที่เป็น identity และนิ่งแล้ว (ผลเท่าเดิมทุกบิต)
+    // ตัวกรอง EQ ทุกช่องเป็น SVF: กำลังเปลี่ยนค่า = เลื่อนความถี่/เกน/Q จริงด้วยความเร็วคงที่ (ถึงเป้าใน kGlideSec)
+    // แล้วคำนวณตัวกรองใหม่ทุกบล็อก + ไล่ค่าทีละตัวอย่างในบล็อก → เสียงไหลตามนิ้ว ไม่มีรอยกระโดด/เสียงแครก
+    (void)a;
     int act = 0;
     for (int k = 0; k < kStages; k++) {
-      if (settled_[k] && ident_[k]) continue;
+      StageS& S = st_[k];
+      if (!S.active) continue;
       act++;
-      if (!settled_[k]) {   // ค่ากำลังเปลี่ยน: เลื่อนเข้าหาเป้า แล้วไล่ค่าในบล็อกนี้ทีละตัวอย่าง
-        const Coef c0 = cur_[k];
-        Coef& c = cur_[k]; const Coef& t = tgt_[k];
-        c.b0 += a * (t.b0 - c.b0); c.b1 += a * (t.b1 - c.b1); c.b2 += a * (t.b2 - c.b2);
-        c.a1 += a * (t.a1 - c.a1); c.a2 += a * (t.a2 - c.a2);
-        const float d = fabsf(t.b0 - c.b0) + fabsf(t.b1 - c.b1) + fabsf(t.b2 - c.b2) + fabsf(t.a1 - c.a1) + fabsf(t.a2 - c.a2);
-        const bool done = d < 1e-5f;
-        if (done) c = t;
-        if (k < kShared) { biquadRamp(c0, c, L, s_[k][0]); biquadRamp(c0, c, R, s_[k][1]); }
-        else if (k < kShared + kGeqBands) biquadRamp(c0, c, L, s_[k][0]);
-        else biquadRamp(c0, c, R, s_[k][0]);
-        if (done) { settled_[k] = true; if (ident_[k]) memset(s_[k], 0, sizeof(s_[k])); }
-        continue;
-      }
-      const Coef c = cur_[k];
-      if (k < kShared) { biquad(c, L, s_[k][0]); biquad(c, R, s_[k][1]); }
-      else if (k < kShared + kGeqBands) biquad(c, L, s_[k][0]);
-      else biquad(c, R, s_[k][0]);
+      const Svf c0 = S.c;
+      const bool moving = stageAdvance(S);
+      if (k < kShared) { svfRun(c0, S.c, moving, L, S.s[0]); svfRun(c0, S.c, moving, R, S.s[1]); }
+      else if (k < kShared + kGeqBands) svfRun(c0, S.c, moving, L, S.s[0]);
+      else svfRun(c0, S.c, moving, R, S.s[0]);
+      if (!moving && stageIsThru(S)) { S.active = false; memset(S.s, 0, sizeof(S.s)); }   // กลับมาผ่านตรงแล้ว: ข้ามได้ (ทุกบิตเหมือนเดิม)
     }
     active_ = act;
     // 3.5) ครอสโอเวอร์ทดสอบลำโพง (แยก 3 ทางขนาน แล้วรวมเฉพาะช่องที่เปิด)
@@ -418,12 +441,12 @@ class Processor {
       if (tgt < -15.0f) tgt = -15.0f;
       bgGr_ += (tgt - bgGr_) * (tgt < bgGr_ ? bgAtk_ : bgRel_);
       if (bgGr_ > -0.001f && tgt == 0.0f) bgGr_ = 0;
-      const Coef c0 = bgCoef_;
-      bgCoef_ = bgGr_ < 0 ? coef(LS, 150.0f, bgGr_, 0.7071f, bgFs_) : kIdentity;
-      if (!(isIdentity(c0) && isIdentity(bgCoef_))) {
-        biquadRamp(c0, bgCoef_, L, bgS_[0]); biquadRamp(c0, bgCoef_, R, bgS_[1]);
-      }
-      if (isIdentity(bgCoef_)) memset(bgS_, 0, sizeof(bgS_));
+      // shelf แบบ SVF (เปลี่ยนเกนทุกบล็อกได้เนียน ไม่เกิดเสียงแครกแบบ TDF2)
+      const Svf c0 = bgSvf_;
+      bgSvf_ = bgGr_ < 0 ? svfCoef(LS, 150.0f, bgGr_, 0.7071f, 1.0f, bgFs_) : kSvfId;
+      const bool was = bgSvfOn_; bgSvfOn_ = bgGr_ < 0;
+      if (was || bgSvfOn_) { svfRun(c0, bgSvf_, true, L, bgS_[0]); svfRun(c0, bgSvf_, true, R, bgS_[1]); }
+      if (!bgSvfOn_) memset(bgS_, 0, sizeof(bgS_));
       if (bgGr_ < bgGrMin_) bgGrMin_ = bgGr_;
     }
     // 5) ลิมิตเตอร์ปลายทางแบบมองล่วงหน้า (look-ahead ~1.4 ms):
@@ -552,15 +575,97 @@ class Processor {
   }
 
   float fs_ = 44100, alpha_ = 0.1f;
-  Coef cur_[kStages], tgt_[kStages];
-  bool settled_[kStages], ident_[kStages];
-  float s_[kStages][2][2];
-  float preC_ = 1, preT_ = 1, postC_ = 0, postT_ = 0, outC_ = 0, outT_ = 0, limit_ = 1, trimC_ = 1, trimT_ = 1;
+  // สถานะตัวกรอง EQ แต่ละช่อง (SVF)
+  struct StageS {
+    uint8_t t = PK, nt = PK;  // ชนิดปัจจุบัน / ชนิดที่จะเปลี่ยนไป
+    bool active = false;      // false = ผ่านตรงและนิ่งแล้ว (ข้าม)
+    bool swap = false;        // กำลังเฟดตัวเก่าออกก่อนเปลี่ยนชนิด
+    int16_t left = 0;         // บล็อกที่เหลือในการเลื่อน
+    float p[4] = {9.97f, 0, 0, 1};   // ปัจจุบัน: log2 ความถี่, เกน dB, log2 Q, w (สัดส่วนผสม)
+    float pt[4] = {9.97f, 0, 0, 1};  // เป้าหมาย
+    Svf c = kSvfId;
+    float s[2][2] = {{0, 0}, {0, 0}};
+  };
+  StageS st_[kStages];
+  int glideN_ = 41;
+  float fsS_ = 44100;
+  Svf calc(const StageS& S) const { return svfCoef(S.t, exp2f(S.p[0]), S.p[1], exp2f(S.p[2]), S.p[3], fsS_); }
+  static bool stageIsThru(const StageS& S) { return !S.swap && (S.p[3] == 0.0f || (typeHasGain(S.t) && S.p[1] == 0.0f)); }
+  // เป้าหมายใหม่ของช่อง (เรียกจาก setTargets) · ค่าเดิมไม่เปลี่ยน = ไม่เริ่มเลื่อนใหม่
+  void stageTarget(StageS& S, const StageP& P) {
+    if (!P.on) {                                   // ไม่ใช้ช่องนี้แล้ว: เฟดเป็นเสียงตรง
+      if (!S.active) return;
+      S.swap = false;
+      const float z[4] = {S.p[0], S.p[1], S.p[2], 0.0f};
+      if (memcmp(z, S.pt, sizeof z) != 0) { memcpy(S.pt, z, sizeof z); S.left = glideN_; }
+      return;
+    }
+    const float d[4] = {log2f(P.f), P.g, log2f(P.q), 1.0f};
+    if (!S.active) {
+      if (typeHasGain(P.t) && P.g == 0.0f) return;   // ผ่านตรงอยู่แล้ว
+      S.t = S.nt = P.t; S.swap = false;
+      S.p[0] = d[0]; S.p[2] = d[2];
+      if (typeHasGain(P.t)) { S.p[1] = 0; S.p[3] = 1; } else { S.p[1] = 0; S.p[3] = 0; }   // เริ่มจากผ่านตรง แล้วเลื่อนเข้าหาเป้า
+      memcpy(S.pt, d, sizeof d); S.left = (int16_t)glideN_;
+      S.c = calc(S); memset(S.s, 0, sizeof S.s); S.active = true;
+      return;
+    }
+    if (!S.swap && P.t == S.t) {
+      if (memcmp(d, S.pt, sizeof d) != 0) { memcpy(S.pt, d, sizeof d); S.left = (int16_t)glideN_; }
+      return;
+    }
+    if (S.swap && P.t == S.nt) { memcpy(S.pt, d, sizeof d); return; }       // กำลังเปลี่ยนไปชนิดนี้อยู่แล้ว: แค่อัปเดตปลายทาง
+    if (S.swap && P.t == S.t) { S.swap = false; memcpy(S.pt, d, sizeof d); S.left = (int16_t)glideN_; return; }   // เปลี่ยนใจกลับชนิดเดิม
+    S.nt = P.t; S.swap = true; memcpy(S.pt, d, sizeof d);                    // เปลี่ยนชนิด: เฟดตัวเก่าออกครึ่งเวลา แล้วเฟดตัวใหม่เข้า
+    S.left = (int16_t)(glideN_ / 2 > 0 ? glideN_ / 2 : 1);
+  }
+  // เลื่อนค่าหนึ่งบล็อก · คืน true ถ้าสัมประสิทธิ์เปลี่ยนในบล็อกนี้
+  bool stageAdvance(StageS& S) {
+    if (S.swap && S.left <= 0) {                   // ตัวเก่าเงียบแล้ว (w = 0): เปลี่ยนชนิด แล้วเฟดตัวใหม่เข้า
+      S.t = S.nt; S.swap = false;
+      S.p[0] = S.pt[0]; S.p[1] = S.pt[1]; S.p[2] = S.pt[2]; S.p[3] = 0;
+      memset(S.s, 0, sizeof S.s);
+      S.left = (int16_t)(glideN_ / 2 > 0 ? glideN_ / 2 : 1);
+    }
+    if (S.left <= 0) return false;
+    if (S.swap) S.p[3] += (0.0f - S.p[3]) / S.left;
+    else for (int j = 0; j < 4; j++) S.p[j] += (S.pt[j] - S.p[j]) / S.left;
+    S.left--;
+    if (S.left == 0) { if (S.swap) S.p[3] = 0; else memcpy(S.p, S.pt, sizeof S.p); }
+    S.c = calc(S);
+    return true;
+  }
+  // SVF หนึ่งบล็อก (moving = ไล่สัมประสิทธิ์จาก c0 ไป c1 ทีละตัวอย่าง)
+  static void svfRun(const Svf& c0, const Svf& c1, bool moving, float* x, float* s) {
+    float ic1 = s[0], ic2 = s[1];
+    if (!moving) {
+      const float a1 = c1.a1, a2 = c1.a2, a3 = c1.a3, m0 = c1.m0, m1 = c1.m1, m2 = c1.m2;
+      for (int i = 0; i < kBlock; i++) {
+        const float v0 = x[i], v3 = v0 - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
+        x[i] = m0 * v0 + m1 * v1 + m2 * v2;
+      }
+    } else {
+      const float k = 1.0f / kBlock;
+      float a1 = c0.a1, a2 = c0.a2, a3 = c0.a3, m0 = c0.m0, m1 = c0.m1, m2 = c0.m2;
+      const float d1 = (c1.a1 - a1) * k, d2 = (c1.a2 - a2) * k, d3 = (c1.a3 - a3) * k, e0 = (c1.m0 - m0) * k, e1 = (c1.m1 - m1) * k, e2 = (c1.m2 - m2) * k;
+      for (int i = 0; i < kBlock; i++) {
+        a1 += d1; a2 += d2; a3 += d3; m0 += e0; m1 += e1; m2 += e2;
+        const float v0 = x[i], v3 = v0 - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
+        x[i] = m0 * v0 + m1 * v1 + m2 * v2;
+      }
+    }
+    if (fabsf(ic1) < 1e-20f) ic1 = 0;   // กัน denormal
+    if (fabsf(ic2) < 1e-20f) ic2 = 0;
+    s[0] = ic1; s[1] = ic2;
+  }  float preC_ = 1, preT_ = 1, postC_ = 0, postT_ = 0, outC_ = 0, outT_ = 0, limit_ = 1, trimC_ = 1, trimT_ = 1;
   float fadeT_ = 1, fadeInc_ = 0;
   float monoC_ = 0, monoT_ = 0, blC_ = 1, blT_ = 1, brC_ = 1, brT_ = 1;   // Mono / บาลานซ์
   bool bgOn_ = true; float bgThr_ = -10, bgGr_ = 0, bgGrMin_ = 0, bgAtk_ = 0.2f, bgRel_ = 0.01f, bgFs_ = 44100;   // คุมเบส
   bool agcOn_ = false, agcHold_ = false; float agcC_ = 1, agcPow_ = 0.0398f, agcPu_ = 0.01f, agcPd_ = 0.001f, agcGu_ = 0.001f, agcGd_ = 0.01f;   // AGC
-  Coef bgLp_ = kIdentity, bgCoef_ = kIdentity; float bgLpS_[2] = {0, 0}, bgS_[2][2] = {{0, 0}, {0, 0}};
+  Coef bgLp_ = kIdentity; float bgLpS_[2] = {0, 0}, bgS_[2][2] = {{0, 0}, {0, 0}};
+  Svf bgSvf_ = kSvfId; bool bgSvfOn_ = false;   // shelf ของคุมเบส (SVF)
   float bgPk_[16] = {0}; int bgPkI_ = 0;   // พีกเบสย้อนหลัง 16 บล็อก
   float lgain_ = 1, lgrMin_ = 1, lrel_ = 0.0003f;   // ลิมิตเตอร์
   float lrelK_ = 0.9997f, ld_ = 0;                   // ld_ = 1 - เกนปัจจุบัน
