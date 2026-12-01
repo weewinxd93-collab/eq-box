@@ -347,7 +347,7 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020;
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020, GLIDE = 0.120;
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
   const ID = [1,0,0,0,0];
@@ -377,6 +377,24 @@ const EQ = (() => {
     return [f32(b0 / a0), f32(b1 / a0), f32(b2 / a0), f32(a1 / a0), f32(a2 / a0)];
   }
   const isId = k => k[0] === 1 && k[1] === k[3] && k[2] === k[4];
+  // SVF (Simper/Cytomic trapezoidal) ตรงกับ svfCoef ใน eq_dsp.h: คืน [a1,a2,a3,m0,m1,m2] · w = สัดส่วนผสม (0 = ผ่านตรง)
+  const SVF_ID = [1, 0, 0, 1, 0, 0];
+  function svfCoef(t, f, g, q, w, fs) {
+    f = clamp(f, 1, 0.49 * fs); q = Math.max(q, 0.05);
+    const A = f32(Math.pow(10, f32(g * 0.025))); let G = f32(Math.tan(f32(f32(Math.PI) * f / fs))), k = f32(1 / q), m0 = 1, m1 = 0, m2 = 0;   // float32 ทุกขั้น (ตรงกับชิป)
+    switch (t) {
+      case 'pk': k = 1 / (q * A); m1 = k * (A * A - 1); break;
+      case 'ls': G /= Math.sqrt(A); m1 = k * (A - 1); m2 = A * A - 1; break;
+      case 'hs': G *= Math.sqrt(A); m0 = A * A; m1 = k * (1 - A) * A; m2 = 1 - A * A; break;
+      case 'hp': m1 = -k; m2 = -1; break;
+      case 'lp': m0 = 0; m2 = 1; break;
+      case 'nt': m1 = -k; break;
+      case 'bp': m0 = 0; m1 = k; break;
+    }
+    m0 = 1 + w * (m0 - 1); m1 *= w; m2 *= w;
+    G = f32(G); k = f32(k); const a1 = f32(1 / f32(1 + f32(G * f32(G + k)))), a2 = f32(G * a1), a3 = f32(G * a2);
+    return [f32(a1), f32(a2), f32(a3), f32(m0), f32(m1), f32(m2)];
+  }
 
   function stageDb(k, c1, s1, c2, s2) {
     const nr = k[0] + k[1] * c1 + k[2] * c2, ni = k[1] * s1 + k[2] * s2;
@@ -441,25 +459,22 @@ const EQ = (() => {
   }
 
   function buildTargets(m, fs) {
-    const st = [], cen = new Array(STAGES).fill(0);
-    for (let k = 0; k < STAGES; k++) st.push(ID.slice());
+    const st = [], cen = new Array(STAGES).fill(0), sp = [];
+    for (let k = 0; k < STAGES; k++) { st.push(ID.slice()); sp.push({ t: 'pk', on: false, f: 1000, g: 0, q: 0.7 }); }
+    const P = (k, t, f, g, q) => { st[k] = coef(t, f, g, q, fs); cen[k] = f; sp[k] = { t, on: true, f, g: hasGain(t) ? g : 0, q }; };   // ตรงกับ eq_dsp.h
     // ช่อง 0 (Low cut เดิม) ว่างไว้ · ครอสโอเวอร์ LR4 (Butterworth Q 0.7071 สองตัวต่อกัน) ตรงกับ eq_dsp.h
     const q7 = f32(0.7071);
-    if (m.subOn) { st[0] = coef('hp', 35, 0, f32(0.5412), fs); st[12] = coef('hp', 35, 0, f32(1.3066), fs); cen[0] = cen[12] = 35; }   // ตัดเบสลึก 35 Hz 24 dB/oct (ตรงกับ eq_dsp.h)
-    st[1] = coef('ls', m.tone.bf, m.tone.b, f32(0.7), fs); cen[1] = m.tone.bf;
-    st[2] = coef('pk', m.tone.mf, m.tone.m, f32(0.7), fs); cen[2] = m.tone.mf;
-    st[3] = coef('hs', m.tone.tf, m.tone.t, f32(0.7), fs); cen[3] = m.tone.tf;
-    if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => { st[4 + i] = coef(p.t, p.f, p.g, p.q, fs); cen[4 + i] = p.f; });
-    if (m.geqOn) for (let i = 0; i < NB; i++) {
-      st[SHARED + i] = coef('pk', GEQ_F[i], m.gl[i], f32(4.32), fs);
-      st[SHARED + NB + i] = coef('pk', GEQ_F[i], m.gr[i], f32(4.32), fs);
-      cen[SHARED + i] = cen[SHARED + NB + i] = GEQ_F[i];
-    }
+    if (m.subOn) { P(0, 'hp', 35, 0, f32(0.5412)); P(12, 'hp', 35, 0, f32(1.3066)); }   // ตัดเบสลึก 35 Hz 24 dB/oct (ตรงกับ eq_dsp.h)
+    P(1, 'ls', m.tone.bf, m.tone.b, f32(0.7));
+    P(2, 'pk', m.tone.mf, m.tone.m, f32(0.7));
+    P(3, 'hs', m.tone.tf, m.tone.t, f32(0.7));
+    if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => P(4 + i, p.t, p.f, p.g, p.q));
+    if (m.geqOn) for (let i = 0; i < NB; i++) { P(SHARED + i, 'pk', GEQ_F[i], m.gl[i], f32(4.32)); P(SHARED + NB + i, 'pk', GEQ_F[i], m.gr[i], f32(4.32)); }
     const peak = peakDb(st, cen, fs), head = (m.autoHr === true && peak > 0) ? -peak : 0;
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
     const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
-    return { st, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xg, xon: (m.xb & 7) !== 7,
+    return { st, sp, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xg, xon: (m.xb & 7) !== 7,
       mono: m.mono ? 1 : 0, balL: m.bal > 0 ? f32(dbToLin(-m.bal)) : 1, balR: m.bal < 0 ? f32(dbToLin(m.bal)) : 1, bassOn: m.bassOn !== false, bassThr: m.bassThr === undefined ? -10 : m.bassThr, agcOn: !!m.agcOn, outTrim: f32(dbToLin(m.outMax || 0)) };
   }
 
@@ -467,15 +482,15 @@ const EQ = (() => {
   class Proc {
     constructor(fs) {
       this.alpha = 1 - Math.exp(-BLOCK / (fs * SMOOTH));
-      this.cur = []; this.tgt = []; this.settled = []; this.ident = []; this.s = [];
-      for (let k = 0; k < STAGES; k++) { this.cur.push(ID.slice()); this.tgt.push(ID.slice()); this.settled.push(true); this.ident.push(true); this.s.push([0, 0, 0, 0]); }
+      this.fs = fs; this.glideN = Math.max(2, Math.round(GLIDE * fs / BLOCK));   // ตัวกรอง EQ ถึงค่าใหม่ใน 0.12 วิ (ตรงกับ eq_dsp.h)
+      this.st = []; for (let k = 0; k < STAGES; k++) this.st.push(Proc.newStage());
       this.preC = this.preT = 1; this.postC = this.postT = 0; this.outC = this.outT = 1;
       this.monoC = this.monoT = 0; this.blC = this.blT = this.brC = this.brT = 1;   // Mono / บาลานซ์ (ตรงกับ eq_dsp.h)
       this.bgOn = true; this.bgThr = -10; this.bgGr = 0; this.bgGrMin = 0; this.bgFs = fs; this.bgLp = coef('lp', 150, 0, 0.7071, fs); this.bgLpS = [0, 0];   // คุมเบส
       this.trimC = 1; this.trimT = 1;   // ระดับส่งออกสูงสุด (ตรงกับ eq_dsp.h ข้อ 6)
       this.agcOn = false; this.agcC = 1; this.agcPow = f32(0.0398);   // AGC (ตรงกับ eq_dsp.h)
       this.agcPu = f32(1 - Math.exp(-BLOCK / (fs * 0.5))); this.agcPd = f32(1 - Math.exp(-BLOCK / (fs * 4))); this.agcGu = f32(1 - Math.exp(-BLOCK / (fs * 3))); this.agcGd = f32(1 - Math.exp(-BLOCK / (fs * 0.3)));
-      this.bgCoef = ID.slice(); this.bgS = [0, 0, 0, 0]; this.bgPk = new Array(16).fill(0); this.bgPkI = 0; this.bgAtk = f32(1 - Math.exp(-BLOCK / (fs * 0.010))); this.bgRel = f32(1 - Math.exp(-BLOCK / (fs * 0.300)));
+      this.bgSvf = SVF_ID.slice(); this.bgSvfOn = false; this.bgS = [0, 0, 0, 0]; this.bgPk = new Array(16).fill(0); this.bgPkI = 0; this.bgAtk = f32(1 - Math.exp(-BLOCK / (fs * 0.010))); this.bgRel = f32(1 - Math.exp(-BLOCK / (fs * 0.300)));
       this.xc = [ID.slice(), ID.slice(), ID.slice(), ID.slice()]; this.xs = [new Array(16).fill(0), new Array(16).fill(0)];
       this.xgC = [1, 1, 1]; this.xgT = [1, 1, 1]; this.xon = false; this.xact = false;
       this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)  lrelK/ld = ปล่อยแบบ d = 1 - เกน
@@ -485,11 +500,7 @@ const EQ = (() => {
       this.ldl = new Float32Array(64); this.ldr = new Float32Array(64); this.wmin = 1; this.li = 0;
     }
     setTargets(T) {
-      for (let k = 0; k < STAGES; k++) {
-        const a = this.tgt[k], b = T.st[k];
-        if (a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2] || a[3] !== b[3] || a[4] !== b[4]) this.settled[k] = false;
-        this.tgt[k] = b.slice(); this.ident[k] = isId(b);
-      }
+      if (T.sp) for (let k = 0; k < STAGES; k++) this.stageTarget(this.st[k], T.sp[k]);
       this.preT = T.pre; this.postT = T.post;
       this.monoT = T.mono || 0; this.blT = T.balL === undefined ? 1 : T.balL; this.brT = T.balR === undefined ? 1 : T.balR;
       this.bgOn = T.bassOn !== false; this.bgThr = T.bassThr === undefined ? -10 : T.bassThr; this.agcOn = !!T.agcOn; this.trimT = T.outTrim === undefined ? 1 : T.outTrim;
@@ -500,6 +511,55 @@ const EQ = (() => {
       }
     }
     step(c, t) { const n = c + this.alpha * (t - c); return Math.abs(t - n) < 1e-6 ? t : n; }
+    // ---- ตัวกรอง EQ แบบ SVF + เลื่อนพารามิเตอร์จริง (ตรงกับ eq_dsp.h ทุกขั้น) ----
+    static newStage() { return { t: 'pk', nt: 'pk', active: false, swap: false, left: 0, p: [9.97, 0, 0, 1], pt: [9.97, 0, 0, 1], c: SVF_ID.slice(), s: [0, 0, 0, 0] }; }
+    calc(S) { return svfCoef(S.t, Math.pow(2, S.p[0]), S.p[1], Math.pow(2, S.p[2]), S.p[3], this.fs); }
+    static isThru(S) { return !S.swap && (S.p[3] === 0 || (hasGain(S.t) && S.p[1] === 0)); }
+    stageTarget(S, P) {
+      const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3], half = Math.max(1, this.glideN >> 1);
+      if (!P.on) { if (!S.active) return; S.swap = false; const z = [S.p[0], S.p[1], S.p[2], 0]; if (!same(z, S.pt)) { S.pt = z; S.left = this.glideN; } return; }
+      const d = [f32(Math.log2(P.f)), f32(P.g), f32(Math.log2(P.q)), 1];
+      if (!S.active) {
+        if (hasGain(P.t) && P.g === 0) return;
+        S.t = S.nt = P.t; S.swap = false; S.p = [d[0], 0, d[2], hasGain(P.t) ? 1 : 0]; S.pt = d; S.left = this.glideN;
+        S.c = this.calc(S); S.s = [0, 0, 0, 0]; S.active = true; return;
+      }
+      if (!S.swap && P.t === S.t) { if (!same(d, S.pt)) { S.pt = d; S.left = this.glideN; } return; }
+      if (S.swap && P.t === S.nt) { S.pt = d; return; }
+      if (S.swap && P.t === S.t) { S.swap = false; S.pt = d; S.left = this.glideN; return; }
+      S.nt = P.t; S.swap = true; S.pt = d; S.left = half;
+    }
+    stageAdvance(S) {
+      const half = Math.max(1, this.glideN >> 1);
+      if (S.swap && S.left <= 0) { S.t = S.nt; S.swap = false; S.p = [S.pt[0], S.pt[1], S.pt[2], 0]; S.s = [0, 0, 0, 0]; S.left = half; }
+      if (S.left <= 0) return false;
+      if (S.swap) S.p[3] = f32(S.p[3] + (0 - S.p[3]) / S.left);
+      else for (let j = 0; j < 4; j++) S.p[j] = f32(S.p[j] + (S.pt[j] - S.p[j]) / S.left);
+      S.left--;
+      if (S.left === 0) { if (S.swap) S.p[3] = 0; else S.p = S.pt.slice(); }
+      S.c = this.calc(S); return true;
+    }
+    // กระโดดถึงค่าเป้าหมายทันที (ใช้ในชุดทดสอบเท่านั้น)
+    snap() { for (const S of this.st) { if (!S.active) continue; while (S.left > 0 || S.swap) this.stageAdvance(S); if (Proc.isThru(S)) { S.active = false; S.s = [0, 0, 0, 0]; } } }
+    static svfRun(c0, c1, moving, x, s, o) {
+      let ic1 = s[o], ic2 = s[o + 1];
+      if (!moving) {
+        const [a1, a2, a3, m0, m1, m2] = c1;
+        for (let i = 0; i < BLOCK; i++) {
+          const v0 = x[i], v3 = f32(v0 - ic2), v1 = f32(f32(a1 * ic1) + f32(a2 * v3)), v2 = f32(f32(ic2 + f32(a2 * ic1)) + f32(a3 * v3));
+          ic1 = f32(f32(2 * v1) - ic1); ic2 = f32(f32(2 * v2) - ic2); x[i] = f32(f32(f32(m0 * v0) + f32(m1 * v1)) + f32(m2 * v2));
+        }
+      } else {
+        const k = f32(1 / BLOCK); let [a1, a2, a3, m0, m1, m2] = c0; const d = c1.map((v, j) => f32(f32(v - c0[j]) * k));
+        for (let i = 0; i < BLOCK; i++) {
+          a1 = f32(a1 + d[0]); a2 = f32(a2 + d[1]); a3 = f32(a3 + d[2]); m0 = f32(m0 + d[3]); m1 = f32(m1 + d[4]); m2 = f32(m2 + d[5]);
+          const v0 = x[i], v3 = f32(v0 - ic2), v1 = f32(f32(a1 * ic1) + f32(a2 * v3)), v2 = f32(f32(ic2 + f32(a2 * ic1)) + f32(a3 * v3));
+          ic1 = f32(f32(2 * v1) - ic1); ic2 = f32(f32(2 * v2) - ic2); x[i] = f32(f32(f32(m0 * v0) + f32(m1 * v1)) + f32(m2 * v2));
+        }
+      }
+      if (Math.abs(ic1) < 1e-20) ic1 = 0; if (Math.abs(ic2) < 1e-20) ic2 = 0;
+      s[o] = ic1; s[o + 1] = ic2;
+    }
     static ramp(L, R, g0, g1) {
       if (g0 === g1) { if (g0 === 1) return; for (let i = 0; i < BLOCK; i++) { L[i] *= g0; R[i] *= g0; } return; }
       const d = (g1 - g0) / BLOCK; let g = g0;
@@ -548,22 +608,14 @@ const EQ = (() => {
         Proc.ramp(L, R, this.agcC, nc); this.agcC = nc;
       }
       const preN = this.step(this.preC, this.preT); Proc.ramp(L, R, this.preC, preN); this.preC = preN;
+      // ตัวกรอง EQ (SVF): เลื่อนความถี่/เกน/Q จริงด้วยความเร็วคงที่ แล้วไล่ค่าทีละตัวอย่าง (ตรงกับ eq_dsp.h)
       for (let k = 0; k < STAGES; k++) {
-        if (this.settled[k] && this.ident[k]) continue;
-        if (!this.settled[k]) {   // ค่ากำลังเปลี่ยน: เลื่อนเข้าหาเป้า แล้วไล่ค่าในบล็อกนี้ทีละตัวอย่าง
-          const c0 = this.cur[k].slice(), c = this.cur[k], t = this.tgt[k]; let d = 0;
-          for (let j = 0; j < 5; j++) { c[j] = f32(c[j] + a * (t[j] - c[j])); d += Math.abs(t[j] - c[j]); }
-          const done = d < 1e-5; if (done) { for (let j = 0; j < 5; j++) c[j] = t[j]; }
-          if (k < SHARED) { Proc.biquadRamp(c0, c, L, this.s[k], 0); Proc.biquadRamp(c0, c, R, this.s[k], 2); }
-          else if (k < SHARED + NB) Proc.biquadRamp(c0, c, L, this.s[k], 0);
-          else Proc.biquadRamp(c0, c, R, this.s[k], 0);
-          if (done) { this.settled[k] = true; if (this.ident[k]) this.s[k] = [0, 0, 0, 0]; }
-          continue;
-        }
-        const c = this.cur[k];
-        if (k < SHARED) { Proc.biquad(c, L, this.s[k], 0); Proc.biquad(c, R, this.s[k], 2); }
-        else if (k < SHARED + NB) Proc.biquad(c, L, this.s[k], 0);
-        else Proc.biquad(c, R, this.s[k], 0);
+        const S = this.st[k]; if (!S.active) continue;
+        const c0 = S.c, moving = this.stageAdvance(S);
+        if (k < SHARED) { Proc.svfRun(c0, S.c, moving, L, S.s, 0); Proc.svfRun(c0, S.c, moving, R, S.s, 2); }
+        else if (k < SHARED + NB) Proc.svfRun(c0, S.c, moving, L, S.s, 0);
+        else Proc.svfRun(c0, S.c, moving, R, S.s, 0);
+        if (!moving && Proc.isThru(S)) { S.active = false; S.s = [0, 0, 0, 0]; }
       }
       // ครอสโอเวอร์ทดสอบลำโพง: แยก 3 ทางขนาน แล้วรวมเฉพาะช่องที่เปิด (ตรงกับ eq_dsp.h)
       if (this.xact) {
@@ -598,9 +650,9 @@ const EQ = (() => {
         let tgt = this.bgOn && lvl > this.bgThr ? -(lvl - this.bgThr) * (1 - 1 / 8) : 0; if (tgt < -15) tgt = -15;
         this.bgGr = f32(this.bgGr + (tgt - this.bgGr) * (tgt < this.bgGr ? this.bgAtk : this.bgRel));
         if (this.bgGr > -0.001 && tgt === 0) this.bgGr = 0;
-        const c0 = this.bgCoef; this.bgCoef = this.bgGr < 0 ? coef('ls', 150, this.bgGr, 0.7071, this.bgFs) : ID.slice();
-        if (!(isId(c0) && isId(this.bgCoef))) { Proc.biquadRamp(c0, this.bgCoef, L, this.bgS, 0); Proc.biquadRamp(c0, this.bgCoef, R, this.bgS, 2); }
-        if (isId(this.bgCoef)) this.bgS = [0, 0, 0, 0];
+        const c0 = this.bgSvf, was = this.bgSvfOn; this.bgSvf = this.bgGr < 0 ? svfCoef('ls', 150, this.bgGr, 0.7071, 1, this.bgFs) : SVF_ID.slice(); this.bgSvfOn = this.bgGr < 0;   // shelf แบบ SVF (ตรงกับ eq_dsp.h)
+        if (was || this.bgSvfOn) { Proc.svfRun(c0, this.bgSvf, true, L, this.bgS, 0); Proc.svfRun(c0, this.bgSvf, true, R, this.bgS, 2); }
+        if (!this.bgSvfOn) this.bgS = [0, 0, 0, 0];
         if (this.bgGr < this.bgGrMin) this.bgGrMin = this.bgGr;
       }
       // ลิมิตเตอร์ปลายทางแบบมองล่วงหน้า + ค้าง (ตรงกับ eq_dsp.h ทุกขั้น): หน่วง LOOK-1 ตัวอย่าง ไล่เกนลงเป็นเส้นตรง ปล่อย ~80 ms
