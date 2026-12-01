@@ -908,7 +908,8 @@ function scheduleSend() {
   if (mode !== 'box' || !link.port) return;
   dirty = true;
   if (sendTimer) return;
-  sendTimer = setTimeout(sendNow, Math.max(0, MIN_GAP - (Date.now() - lastSend)));
+  // บลูทูธ: ส่งห่างขึ้น (0.25 วินาที) ให้วิทยุกล่องมีเวลารับเพลง · สาย USB ส่งถี่ได้
+  sendTimer = setTimeout(sendNow, Math.max(0, (link.kind === 'ble' ? 250 : MIN_GAP) - (Date.now() - lastSend)));
 }
 function sendNow() {
   clearTimeout(sendTimer); sendTimer = 0;
