@@ -474,7 +474,7 @@ const EQ = (() => {
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
     const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
-    return { st, sp, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xg, xon: (m.xb & 7) !== 7,
+    return { st, sp, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xf: [m.xlo, m.mlo, m.mhi, m.xhi], xg, xon: (m.xb & 7) !== 7,
       mono: m.mono ? 1 : 0, balL: m.bal > 0 ? f32(dbToLin(-m.bal)) : 1, balR: m.bal < 0 ? f32(dbToLin(m.bal)) : 1, bassOn: m.bassOn !== false, bassThr: m.bassThr === undefined ? -10 : m.bassThr, agcOn: !!m.agcOn, outTrim: f32(dbToLin(m.outMax || 0)) };
   }
 
@@ -491,7 +491,8 @@ const EQ = (() => {
       this.agcOn = false; this.agcC = 1; this.agcPow = f32(0.0398);   // AGC (ตรงกับ eq_dsp.h)
       this.agcPu = f32(1 - Math.exp(-BLOCK / (fs * 0.5))); this.agcPd = f32(1 - Math.exp(-BLOCK / (fs * 4))); this.agcGu = f32(1 - Math.exp(-BLOCK / (fs * 3))); this.agcGd = f32(1 - Math.exp(-BLOCK / (fs * 0.3)));
       this.bgSvf = SVF_ID.slice(); this.bgSvfOn = false; this.bgS = [0, 0, 0, 0]; this.bgPk = new Array(16).fill(0); this.bgPkI = 0; this.bgAtk = f32(1 - Math.exp(-BLOCK / (fs * 0.010))); this.bgRel = f32(1 - Math.exp(-BLOCK / (fs * 0.300)));
-      this.xc = [ID.slice(), ID.slice(), ID.slice(), ID.slice()]; this.xs = [new Array(16).fill(0), new Array(16).fill(0)];
+      this.xs = [new Array(16).fill(0), new Array(16).fill(0)];   // ครอสโอเวอร์ SVF (ตรงกับ eq_dsp.h)
+      this.xfC = [8, 8, 11.5, 11.5]; this.xfT = [8, 8, 11.5, 11.5]; this.xsv = [SVF_ID.slice(), SVF_ID.slice(), SVF_ID.slice(), SVF_ID.slice()]; this.xmixC = 0; this.xwarm = 0;
       this.xgC = [1, 1, 1]; this.xgT = [1, 1, 1]; this.xon = false; this.xact = false;
       this.limit = 1; this.lgain = 1; this.lgrMin = 1; this.lrel = 1 - Math.exp(-1 / (fs * 0.080));   // ลิมิตเตอร์ (ตรงกับ eq_dsp.h)  lrelK/ld = ปล่อยแบบ d = 1 - เกน
       this.lrelK = f32(Math.exp(-1 / (fs * 0.080))); this.ld = 0;
@@ -505,12 +506,17 @@ const EQ = (() => {
       this.monoT = T.mono || 0; this.blT = T.balL === undefined ? 1 : T.balL; this.brT = T.balR === undefined ? 1 : T.balR;
       this.bgOn = T.bassOn !== false; this.bgThr = T.bassThr === undefined ? -10 : T.bassThr; this.agcOn = !!T.agcOn; this.trimT = T.outTrim === undefined ? 1 : T.outTrim;
       if (T.xc) {
-        this.xc = T.xc.map(c => c.slice()); this.xgT = T.xg.slice(); this.xon = T.xon;
-        if (this.xon && !this.xact) { this.xact = true; this.xs = [new Array(16).fill(0), new Array(16).fill(0)]; this.xgC = [1, 1, 1]; }
+        if (T.xf) this.xfT = T.xf.map(f => f32(Math.log2(f)));
+        this.xgT = T.xg.slice(); this.xon = T.xon;
+        if (this.xon && !this.xact) {   // เริ่มใช้: ตัวกรองทำงานเงียบ ๆ 8 บล็อกก่อน แล้วค่อยเฟดเข้า (ตรงกับ eq_dsp.h)
+          this.xact = true; this.xs = [new Array(16).fill(0), new Array(16).fill(0)]; this.xgC = [1, 1, 1]; this.xmixC = 0; this.xwarm = 8;
+          for (let i = 0; i < 4; i++) { this.xfC[i] = this.xfT[i]; this.xsv[i] = this.xsvCoef(i); }
+        }
         if (!this.xon) this.xgT = [1, 1, 1];
       }
     }
     step(c, t) { const n = c + this.alpha * (t - c); return Math.abs(t - n) < 1e-6 ? t : n; }
+    xsvCoef(i) { return svfCoef(i === 0 || i === 2 ? 'lp' : 'hp', Math.pow(2, this.xfC[i]), 0, f32(0.7071), 1, this.fs); }
     // ---- ตัวกรอง EQ แบบ SVF + เลื่อนพารามิเตอร์จริง (ตรงกับ eq_dsp.h ทุกขั้น) ----
     static newStage() { return { t: 'pk', nt: 'pk', active: false, swap: false, left: 0, p: [9.97, 0, 0, 1], pt: [9.97, 0, 0, 1], c: SVF_ID.slice(), s: [0, 0, 0, 0] }; }
     calc(S) { return svfCoef(S.t, Math.pow(2, S.p[0]), S.p[1], Math.pow(2, S.p[2]), S.p[3], this.fs); }
@@ -618,21 +624,29 @@ const EQ = (() => {
         if (!moving && Proc.isThru(S)) { S.active = false; S.s = [0, 0, 0, 0]; }
       }
       // ครอสโอเวอร์ทดสอบลำโพง: แยก 3 ทางขนาน แล้วรวมเฉพาะช่องที่เปิด (ตรงกับ eq_dsp.h)
-      if (this.xact) {
-        const gC = this.xgC, gN = gC.map((g, i) => this.step(g, this.xgT[i])), xc = this.xc;
+      if (this.xact) {   // SVF + เฟดเข้า/ออกจากเสียงตรง (ตรงกับ eq_dsp.h)
+        const gC = this.xgC, gN = gC.map((g, i) => this.step(g, this.xgT[i])), allOne = gN.every(g => g === 1);
+        let mixT = 1; if (this.xwarm > 0) { this.xwarm--; mixT = 0; } else if (!this.xon && allOne) mixT = 0;
+        const m0 = this.xmixC, mN = this.step(m0, mixT), c0 = this.xsv.slice(), mv = [false, false, false, false];
+        for (let i = 0; i < 4; i++) if (this.xfC[i] !== this.xfT[i]) {
+          this.xfC[i] = f32(this.xfC[i] + (this.xfT[i] - this.xfC[i]) * this.alpha); if (Math.abs(this.xfT[i] - this.xfC[i]) < 1e-4) this.xfC[i] = this.xfT[i];
+          this.xsv[i] = this.xsvCoef(i); mv[i] = true;
+        }
+        const c1 = this.xsv;
         for (let ch = 0; ch < 2; ch++) {
           const x = ch ? R : L, s = this.xs[ch];
           const a = Float32Array.from(x), b = Float32Array.from(x), h = Float32Array.from(x);
-          Proc.biquad(xc[0], a, s, 0); Proc.biquad(xc[0], a, s, 2);
-          Proc.biquad(xc[1], b, s, 4); Proc.biquad(xc[1], b, s, 6); Proc.biquad(xc[2], b, s, 8); Proc.biquad(xc[2], b, s, 10);
-          Proc.biquad(xc[3], h, s, 12); Proc.biquad(xc[3], h, s, 14);
+          Proc.svfRun(c0[0], c1[0], mv[0], a, s, 0); Proc.svfRun(c0[0], c1[0], mv[0], a, s, 2);
+          Proc.svfRun(c0[1], c1[1], mv[1], b, s, 4); Proc.svfRun(c0[1], c1[1], mv[1], b, s, 6); Proc.svfRun(c0[2], c1[2], mv[2], b, s, 8); Proc.svfRun(c0[2], c1[2], mv[2], b, s, 10);
+          Proc.svfRun(c0[3], c1[3], mv[3], h, s, 12); Proc.svfRun(c0[3], c1[3], mv[3], h, s, 14);
           for (let i = 0; i < BLOCK; i++) {
-            const t = (i + 1) / BLOCK;
-            x[i] = (gC[0] + (gN[0] - gC[0]) * t) * a[i] + (gC[1] + (gN[1] - gC[1]) * t) * b[i] + (gC[2] + (gN[2] - gC[2]) * t) * h[i];
+            const t = f32((i + 1) * f32(1 / BLOCK)), xm = f32(m0 + f32(f32(mN - m0) * t));
+            const y = f32(f32(f32(f32(gC[0] + f32(f32(gN[0] - gC[0]) * t)) * a[i]) + f32(f32(gC[1] + f32(f32(gN[1] - gC[1]) * t)) * b[i])) + f32(f32(gC[2] + f32(f32(gN[2] - gC[2]) * t)) * h[i]));
+            x[i] = f32(x[i] + f32(xm * f32(y - x[i])));
           }
         }
-        this.xgC = gN;
-        if (!this.xon && gN.every(g => g === 1)) this.xact = false;
+        this.xgC = gN; this.xmixC = mN;
+        if (!this.xon && allOne && mN === 0 && mixT === 0 && this.xwarm === 0) this.xact = false;   // เฟดกลับเป็นเสียงตรงครบแล้ว
       }
       const postN = this.step(this.postC, this.postT), outN = this.step(this.outC, this.outT);
       const blN = this.step(this.blC, this.blT), brN = this.step(this.brC, this.brT), a0 = this.postC * this.outC, a1 = postN * outN;
