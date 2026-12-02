@@ -846,7 +846,12 @@ async function linkSend(text) {
     // แบ่งก้อนตาม MTU ที่กล่องแจ้ง (@mtu) แต่ไม่เกิน 180 ไบต์: ช่องรับของกล่องยาวได้สูงสุด 512 ไบต์ต่อครั้ง
     // (เดิมส่งก้อนละ ~514 → PEQ 4 จุดขึ้นไป ข้อความเกิน 512 กล่องปฏิเสธทั้งก้อน ลากแล้วเสียงไม่เปลี่ยน)
     const n = Math.max(20, Math.min(link.mtu - 3, 180));
-    for (let o = 0; o < data.length; o += n) await link.rx.writeValueWithResponse(data.slice(o, o + n));
+    // ไม่รอตอบรับ (ถ้ากล่องรองรับ): วิทยุบลูทูธของมือถือรับส่งน้อยลงครึ่งหนึ่ง เพลงที่มือถือส่งไปกล่องไม่สะดุดตอนลาก
+    // (ข้อมูลยังถึงครบ เพราะชั้นล่างของบลูทูธมีระบบกันหายในตัว)
+    const nr = link.rx.properties && link.rx.properties.writeWithoutResponse && link.rx.writeValueWithoutResponse;
+    for (let o = 0; o < data.length; o += n) {
+      if (nr) await link.rx.writeValueWithoutResponse(data.slice(o, o + n)); else await link.rx.writeValueWithResponse(data.slice(o, o + n));
+    }
   }
 }
 async function readLoop() {
@@ -958,7 +963,7 @@ async function autoConnect() {
   if (mode === 'box' && !link.port) setLink(false, 'กด "เชื่อมต่อกล่อง"');
 }
 async function disconnectBox(msg) {
-  sentMix = null;
+  sentMix = null; specPaused = false; clearTimeout(specResumeT); specResumeT = 0;
   const p = link.port, kind = link.kind; if (!p && !msg) return;
   link.port = null; link.kind = null;
   if (toneState !== 'off') { toneState = 'off'; try { renderTone(); } catch (e) {} }   // กล่องจะปิดเสียงทดสอบเองภายใน 30 วินาที
@@ -1254,7 +1259,7 @@ function hit(e) {
   mix.peq.forEach((p, i) => { const d = Math.hypot(xOf(p.f, g) - x, yOf(EQ.hasGain(p.t) ? p.g : 0, g) - y); if (d < bd) { bd = d; best = i; } });
   return { i: mix.peqOn ? best : -1, x, y, g };
 }
-cv.addEventListener('pointerdown', e => { const h = hit(e); if (h.i >= 0) { dragIdx = h.i; cv.setPointerCapture(e.pointerId); draw(); } });
+cv.addEventListener('pointerdown', e => { const h = hit(e); if (h.i >= 0) { dragIdx = h.i; cv.setPointerCapture(e.pointerId); draw(); dragStart(); } });
 cv.addEventListener('pointermove', e => {
   if (dragIdx < 0) return;
   const r = cv.getBoundingClientRect(), g = geom(), p = mix.peq[dragIdx];
@@ -1384,9 +1389,24 @@ window.addEventListener('resize', drawSpec);
 
 // ---------- อัปเดตทุกครั้งที่ค่าเปลี่ยน ----------
 let drawPending = false;
+let saveLocalT = 0;
+// ระหว่างลาก (มือถือต่อบลูทูธ): หยุดกราฟสัญญาณชั่วคราว ให้วิทยุบลูทูธของมือถือว่างพอส่งเพลง · ปล่อยนิ้ว 0.6 วิแล้วเปิดกลับเอง
+var specPaused = false, specResumeT = 0;   // var: disconnectBox อาจถูกเรียกก่อนบรรทัดนี้ทำงาน
+function dragStart() {
+  if (link.kind !== 'ble' || !link.port) return;
+  clearTimeout(specResumeT); specResumeT = 0;
+  if (!specPaused) { specPaused = true; request('!spec off', '@ok spec'); }
+}
+function dragEnd() {
+  if (!specPaused) return;
+  clearTimeout(specResumeT);
+  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; if (link.port) request('!spec on', '@ok spec'); }, 600);
+}
+document.addEventListener('pointerup', () => dragEnd(), true);
+document.addEventListener('pointercancel', () => dragEnd(), true);
 function changed(send = true) {
   if (send && typeof abHold !== 'undefined' && abHold && eqKey(mix) !== abSnap) abSet(false);   // เปลี่ยน EQ ระหว่างฟังต้นฉบับ = กลับมาฟังเสียงที่ปรับทันที
-  store.set('eqmix', JSON.stringify(mix));
+  if (!saveLocalT) saveLocalT = setTimeout(() => { saveLocalT = 0; store.set('eqmix', JSON.stringify(mix)); }, 500);
   pushAudio();
   if (send) scheduleSend();
   if (!drawPending) { drawPending = true; requestAnimationFrame(() => { drawPending = false; draw(); }); }
@@ -1505,7 +1525,7 @@ document.addEventListener('pointerdown', e => {
     const along = g.vert ? y : x;
     if (Math.abs(along - g.c) > GRAB) continue;          // ไม่โดนปุ่ม: ไม่ทำอะไร
     e.preventDefault();
-    rDrag = { el, g, start: along, v0: Number(el.value), id: e.pointerId };
+    rDrag = { el, g, start: along, v0: Number(el.value), id: e.pointerId }; dragStart();
     el.classList.add('rdrag');
     try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
     return;
@@ -1551,7 +1571,7 @@ fdr.addEventListener('pointerdown', e => {
   // รับเฉพาะการจับที่ปุ่ม (เผื่อขอบ 10px ให้นิ้วจับง่าย)
   if (e.clientY < tr.top - 10 || e.clientY > tr.bottom + 10) return;
   e.preventDefault();
-  fDrag = { y: e.clientY, p: fPos, id: e.pointerId };
+  fDrag = { y: e.clientY, p: fPos, id: e.pointerId }; dragStart();
   try { fdr.setPointerCapture(e.pointerId); } catch (_) {}
   fdr.classList.add('drag');
 });
