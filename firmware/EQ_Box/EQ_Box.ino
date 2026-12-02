@@ -73,6 +73,7 @@ static volatile float cpuLoad = 0;  // % ของเวลาบล็อกท
 static volatile int activeStages = 0;
 static volatile uint32_t underruns = 0;
 static volatile uint32_t gaps = 0;
+static volatile bool dspPause = false, dspPaused = false;   // !selftest ยืมตัวประมวลผลหลัก: พักเสียงไว้ชั่วคราว
 static volatile uint32_t dspMaxUs = 0, loopMaxUs = 0;
 static volatile uint32_t tSetUs = 0, tRecvUs = 0, tWriteUs = 0, tPushUs = 0;   // ตัวจับเวลาแยกขั้น (นานสุด อ่านแล้วรีเซ็ต)   // เวลาประมวลผลบล็อกนานสุด / ช่วงห่างรอบนานสุด (บล็อก = 2902 us) อ่านแล้วรีเซ็ต      // เพลงมาไม่ทันกลางเพลง (เติมเงียบ = เสียงแครก/ขาด) นับเฉพาะตอนมีเพลงเล่นอยู่
 static const char* bootReason = "?";    // สาเหตุที่เปิดเครื่องครั้งล่าสุด (brownout = ไฟตก)
@@ -144,6 +145,14 @@ void dspTask(void*) {
       AudioInfo info(fs, 2, 16);
       i2s.setAudioInfo(info);          // ให้ I2S ตรงกับความถี่ใหม่ (44.1k/48k)
     }
+    if (dspPause) {   // ระหว่าง !selftest: ส่งเสียงเงียบ ทิ้งข้อมูลเพลง (บลูทูธไม่ค้าง) และไม่แตะตัวประมวลผล
+      dspPaused = true;
+      xStreamBufferReceive(sbuf, inBuf, BLOCK_BYTES, 0);
+      memset(outBuf, 0, sizeof(outBuf));
+      i2s.write((uint8_t*)outBuf, BLOCK_BYTES);
+      continue;
+    }
+    dspPaused = false;
     if (stagingReady) { const uint32_t a = micros(); dsp.setTargets(staging); __sync_synchronize(); stagingReady = false; const uint32_t d = micros() - a; if (d > tSetUs) tSetUs = d; }
     dsp.setOutGain(outGain);
     dsp.setLimit(limitLin);
@@ -324,7 +333,7 @@ static bool parseMix(const char* body, size_t len, eq::Mix& out, const eq::Mix& 
   m.mlo = numOr(o["mlo"], m.mlo); m.mhi = numOr(o["mhi"], m.mhi);
   m.mono = boolOr(o["mono"], m.mono); m.bal = numOr(o["bal"], m.bal);
   m.bassOn = boolOr(o["bassOn"], m.bassOn); m.bassThr = numOr(o["bassThr"], m.bassThr);
-  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn); m.outMax = numOr(o["outMax"], m.outMax);
+  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn); m.outMax = numOr(o["outMax"], m.outMax); m.bassAuto = boolOr(o["bassAuto"], m.bassAuto);
   eq::sanitize(m);
   out = m;
   return true;
@@ -349,7 +358,7 @@ static String mixToJson(const eq::Mix& m) {
   doc["mlo"] = m.mlo; doc["mhi"] = m.mhi;
   doc["mono"] = m.mono; doc["bal"] = m.bal;
   doc["bassOn"] = m.bassOn; doc["bassThr"] = m.bassThr;
-  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn; doc["outMax"] = m.outMax;
+  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn; doc["outMax"] = m.outMax; doc["bassAuto"] = m.bassAuto;
   String s; serializeJson(doc, s);
   return s;
 }
@@ -461,10 +470,15 @@ static void reply(int s, const String& line) {
 // 3) เวลาประมวลผลกรณีแย่สุดของลิมิตเตอร์  4) หลังเสียงดัง เกนกลับเป็น 1 และผ่านตรงอีกครั้ง
 static void selfTest(int s) {
   const int K = 63;   // หน่วงของลิมิตเตอร์ (kLook - 1)
-  eq::Processor* p = new (std::nothrow) eq::Processor();
+  // ใช้ตัวประมวลผลหลัก (พักเสียงไว้ระหว่างทดสอบ ~2 วิ) แทนการจองชุดที่สอง: ตัวประมวลผล SVF ใหญ่ขึ้น หน่วยความจำต่อเนื่องไม่พอ
+  dspPause = true;
+  { const uint32_t w = millis(); while (!dspPaused && millis() - w < 500) delay(1); }
+  if (!dspPaused) { dspPause = false; reply(s, "@selftest err busy"); return; }
+  eq::Processor* p = &dsp;
   eq::Targets* T = new (std::nothrow) eq::Targets();
   float* buf = (float*)malloc(sizeof(float) * eq::kBlock * 6);
-  if (!p || !T || !buf) { delete p; delete T; free(buf); reply(s, "@selftest err nomem heap=" + String(ESP.getFreeHeap())); return; }
+  auto resume = [&]() { dsp.reset((float)sampleRate); dsp.setOutGain(outGain); dsp.setLimit(limitLin); stagingReady = false; pushTargets(); dsp.startFadeIn(); __sync_synchronize(); dspPause = false; };
+  if (!T || !buf) { delete T; free(buf); resume(); reply(s, "@selftest err nomem heap=" + String(ESP.getFreeHeap())); return; }
   float *L = buf, *R = buf + eq::kBlock, *iL = buf + 2 * eq::kBlock, *iR = buf + 3 * eq::kBlock, *pL = buf + 4 * eq::kBlock, *pR = buf + 5 * eq::kBlock;
   uint32_t x = 12345;
   auto rnd = [&]() { x = x * 1664525u + 1013904223u; return (float)(x >> 8) * (1.0f / 8388608.0f) - 1.0f; };
@@ -566,7 +580,8 @@ static void selfTest(int s) {
     " | 7)bass60Hz=" + String(b7, 1) + "dBFS(thr-10) 2kHz=" + String(h7, 2) + "dB" + (ok7 ? " ok" : " BAD") +
     " | 8)sub20Hz=" + String(s20, 1) + "dB 80Hz=" + String(s80, 1) + "dB agcQuiet=+" + String(aq, 1) + " agcLoud=" + String(al, 1) + (ok8 ? " ok" : " BAD") +
     " | heap=" + String(ESP.getFreeHeap());
-  delete p; delete T; free(buf);
+  delete T; free(buf);
+  resume();   // คืนค่าที่ใช้อยู่ แล้วเพลงค่อย ๆ ดังกลับ
   reply(s, r);
 }
 
@@ -601,7 +616,7 @@ static void handleLine(int s, String l) {
     String saved = prefs.getString((String("p") + n).c_str(), "");
     eq::Mix m;
     if (!saved.length() || !parseMix(saved.c_str(), saved.length(), m)) { reply(s, "@err empty"); return; }
-    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax;   // ค่าของลำโพงคงเดิม
+    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax; m.bassAuto = mix.bassAuto;   // ค่าของลำโพงคงเดิม
     mix = m;
     pushTargets();
     dirty = true; dirtySince = millis();
@@ -783,6 +798,7 @@ void loop() {
     sl += '|'; sl += String(limHoldDb, 1); limHoldDb = 0;   // ลิมิตเตอร์ลดกี่ dB
     sl += '|'; sl += String(bassHoldDb, 1); bassHoldDb = 0;  // คุมเบสลดกี่ dB
     sl += '|'; sl += String(dsp.agcDb(), 1);                  // AGC ปรับความดังกี่ dB
+    sl += '|'; sl += String(dsp.bassAutoDb(), 1);             // เบสอัตโนมัติดันกี่ dB
     if (specWant) reply(specDest, sl);
     specResult = false;
     __sync_synchronize();
