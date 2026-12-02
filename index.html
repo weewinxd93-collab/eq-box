@@ -763,6 +763,8 @@ const fmtDb = v => (v > 0 ? '+' : '') + v.toFixed(1);
 const logPos = (f, lo, hi) => Math.log(f / lo) / Math.log(hi / lo);
 const logVal = (p, lo, hi) => lo * Math.pow(hi / lo, p);
 const PEQ_COL = ['#e74c3c','#2ecc71','#9b59b6','#f1c40f','#1abc9c','#e67e22','#3498db','#ff6fb5'];
+// ชนิดที่แสดงในเมนู: ใช้จริงแค่ 3 ชนิด (จุดเก่าที่เป็นชนิดอื่นยังทำงานและยังแสดงชนิดของตัวเองในเมนู เปลี่ยนออกได้)
+const MENU_TYPES = ['pk', 'ls', 'hs'];
 const TYPE_NAME = { pk: 'Peak', ls: 'Low shelf', hs: 'High shelf', hp: 'High pass', lp: 'Low pass', nt: 'Notch', bp: 'Band pass' };
 const TYPE_DESC = { pk: 'ยก/กดเฉพาะช่วงความถี่', ls: 'ยก/กดเสียงต่ำทั้งหมด', hs: 'ยก/กดเสียงสูงทั้งหมด', hp: 'ตัดเสียงต่ำทิ้ง',
   lp: 'ตัดเสียงสูงทิ้ง', nt: 'ตัดเฉพาะจุดแคบ ๆ', bp: 'เหลือแค่ช่วงเดียว' };
@@ -1609,7 +1611,7 @@ function renderPeq() {
       const row = document.createElement('div'); row.className = 'peq-row';
       row.innerHTML = `<div class="peq-head"><span class="n" style="background:${PEQ_COL[i]}">${i + 1}</span>
         <div class="ftype"><button class="ftbtn" title="ชนิดตัวกรอง (กดเพื่อเปลี่ยน)"></button>
-          <div class="ftmenu hide">${EQ.TYPES.map(t => `<button data-t="${t}">${typeIcon(t, 1, 'var(--acc)')}<span><b>${TYPE_NAME[t]}</b><small>${TYPE_DESC[t]}</small></span></button>`).join('')}</div></div>
+          <div class="ftmenu hide">${(MENU_TYPES.includes(p.t) ? MENU_TYPES : MENU_TYPES.concat([p.t])).map(t => `<button data-t="${t}">${typeIcon(t, 1, 'var(--acc)')}<span><b>${TYPE_NAME[t]}</b><small>${TYPE_DESC[t]}</small></span></button>`).join('')}</div></div>
         <button class="del" title="ลบจุดนี้">✕</button></div>
         <div class="peq-ctl">
         <div class="f"><span>ความถี่ (Hz)</span><input type="range" min="0" max="1000" data-k="f"><input type="number" min="20" max="20000" step="1" data-k="fn"></div>
