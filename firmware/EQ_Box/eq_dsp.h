@@ -156,7 +156,7 @@ inline void sanitize(Mix& m) {
   for (int i = 0; i < m.nPeq; i++) {
     PeqPoint& p = m.peq[i];
     if (p.t >= NTYPES) p.t = PK;
-    p.f = clampf(p.f, 20, 20000); p.g = clampf(p.g, -15, 15); p.q = clampf(p.q, 0.3f, 10);
+    p.f = clampf(p.f, 20, 20000); p.g = clampf(p.g, -18, 18);   // PEQ ±18 dB p.q = clampf(p.q, 0.3f, 10);
     if (!typeHasGain(p.t)) p.g = 0;
   }
   if (m.range != 6) m.range = 12;
