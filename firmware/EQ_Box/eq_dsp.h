@@ -135,6 +135,7 @@ struct Mix {
   float bassThr = -10;           // ระดับเบสสูงสุด dBFS (-30..0) วัดที่ขาออกก่อนลิมิตเตอร์
   bool subOn = false;            // ตัดเบสลึก (subsonic) 35 Hz 24 dB/oct กันดอกซับขยับเกิน
   bool agcOn = false;            // ปรับความดังให้เท่ากันทุกเพลง (AGC)
+  bool bassAuto = false;         // เบสอัตโนมัติ: เพลงเบสน้อย → ดันเบสขึ้นให้ใกล้เพลงทั่วไป (สูงสุด +9 dB)
   float outMax = 0;              // ระดับส่งออกสูงสุด dB (-30..0): ลดทั้งก้อนหลังลิมิตเตอร์ พีกไม่เกินค่านี้ (กันหูฟัง/มิกซ์แตก)
   // หมายเหตุ: trim และ hpf ยังอยู่เพื่อให้อ่าน JSON เก่าได้ แต่ไม่มีผลกับเสียงแล้ว (ถอดออกจากหน้าเว็บ)
 };
@@ -187,6 +188,7 @@ struct Targets {
   bool bassOn;        // คุมเบสอัตโนมัติ
   bool agcOn;         // ปรับความดังเท่ากันทุกเพลง
   float outTrim;      // เกนส่งออก (เชิงเส้น) จาก outMax
+  bool bassAuto;      // เบสอัตโนมัติ
   float bassThr;      // ระดับเบสสูงสุด dBFS
 };
 
@@ -288,7 +290,7 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   T.mono = m.mono ? 1.0f : 0.0f;
   T.balL = m.bal > 0 ? dbToLin(-m.bal) : 1.0f;   // ลดอย่างเดียว ไม่เคยเกิน 1
   T.balR = m.bal < 0 ? dbToLin(m.bal) : 1.0f;
-  T.bassOn = m.bassOn; T.bassThr = m.bassThr; T.agcOn = m.agcOn; T.outTrim = dbToLin(m.outMax);
+  T.bassOn = m.bassOn; T.bassThr = m.bassThr; T.agcOn = m.agcOn; T.outTrim = dbToLin(m.outMax); T.bassAuto = m.bassAuto;
 }
 
 // ---- ตัวประมวลผลแบบบล็อก (รันในเธรดเสียง) ----
@@ -307,6 +309,11 @@ class Processor {
     bgAtk_ = 1.0f - expf(-(float)kBlock / (fs * 0.010f));   // กดลงเร็ว ~10 ms
     bgRel_ = 1.0f - expf(-(float)kBlock / (fs * 0.300f));   // ปล่อยกลับช้า ~300 ms
     bgFs_ = fs;
+    // เบสอัตโนมัติ: เริ่มที่สัดส่วนเป้าหมาย (ไม่ดัน) · วัดเฉลี่ย ~2 วิ · ดันขึ้นช้า ~2 วิ / ลดลงเร็ว ~0.3 วิ
+    baPt_ = 0.04f; baPb_ = baPt_ * powf(10.0f, kBaTarget * 0.1f); baGain_ = 0; baLpS_[0] = baLpS_[1] = 0;
+    baSvf_ = kSvfId; baSvfOn_ = false; memset(baS_, 0, sizeof(baS_));
+    baPa_ = 1.0f - expf(-(float)kBlock / (fs * 2.0f));
+    baUp_ = 1.0f - expf(-(float)kBlock / (fs * 2.0f)); baDn_ = 1.0f - expf(-(float)kBlock / (fs * 0.3f));
     // AGC: วัดพลังงานเฉลี่ย (ขึ้นเร็ว 0.5 วิ / ลงช้า 4 วิ) · เกน: ลดเร็ว 0.3 วิ / เพิ่มช้า 3 วิ
     agcC_ = 1; agcPow_ = 0.0398f;   // เริ่มที่ระดับเป้าหมาย -14 dBFS (เกน 0 dB)
     agcPu_ = 1.0f - expf(-(float)kBlock / (fs * 0.5f)); agcPd_ = 1.0f - expf(-(float)kBlock / (fs * 4.0f));
@@ -323,7 +330,7 @@ class Processor {
     for (int k = 0; k < kStages; k++) stageTarget(st_[k], T.sp[k]);
     preT_ = T.pre; postT_ = T.post;
     monoT_ = T.mono; blT_ = T.balL; brT_ = T.balR;
-    bgOn_ = T.bassOn; bgThr_ = T.bassThr; agcOn_ = T.agcOn; trimT_ = T.outTrim;
+    bgOn_ = T.bassOn; bgThr_ = T.bassThr; agcOn_ = T.agcOn; trimT_ = T.outTrim; baOn_ = T.bassAuto;
     // ครอสโอเวอร์: เริ่มทำงานจากสถานะ "เปิดครบ" แล้วค่อย ๆ ไล่เกนไปหาเป้า (ไม่มีเสียงป๊อก)
     // ครอสโอเวอร์ (SVF): ความถี่ตัดเลื่อนต่อเนื่อง · เริ่มใช้ = ให้ตัวกรองทำงานเงียบ ๆ ก่อนแล้วค่อยเฟดเข้า · เลิกใช้ = เฟดกลับเป็นเสียงตรง
     for (int i = 0; i < 4; i++) xfT_[i] = log2f(T.xf[i]);
@@ -362,6 +369,33 @@ class Processor {
         }
       }
       monoC_ = mN;
+    }
+    // 1.55) เบสอัตโนมัติ: วัดสัดส่วนพลังงานเบส (<150 Hz) เทียบทั้งเพลง จากเสียงที่เข้ามา (ก่อน EQ: ค่า EQ ไม่รบกวนการวัด)
+    //       เบสน้อยกว่าเป้า (-6 dB) → ดัน low-shelf 100 Hz (SVF) สูงสุด +9 dB · เงียบไม่วัด · ปิดอยู่และเกน 0 → ไม่แตะเลย
+    if (baOn_ || baGain_ > 0.0f) {
+      float tgt = 0.0f;
+      if (baOn_ && !agcHold_) {
+        float pb = 0, pt = 0, s1 = baLpS_[0], s2 = baLpS_[1];
+        const Coef& c = bgLp_;
+        for (int i = 0; i < kBlock; i++) {
+          const float x = 0.5f * (L[i] + R[i]), y = c.b0 * x + s1;
+          s1 = c.b1 * x - c.a1 * y + s2; s2 = c.b2 * x - c.a2 * y;
+          pb += y * y; pt += x * x;
+        }
+        if (fabsf(s1) < 1e-20f) s1 = 0; if (fabsf(s2) < 1e-20f) s2 = 0;
+        baLpS_[0] = s1; baLpS_[1] = s2;
+        pb *= 1.0f / kBlock; pt *= 1.0f / kBlock;
+        if (pt > 1e-5f) { baPb_ += (pb - baPb_) * baPa_; baPt_ += (pt - baPt_) * baPa_; }
+        const float ratio = 10.0f * log10f((baPb_ + 1e-12f) / (baPt_ + 1e-12f));
+        tgt = clampf(kBaTarget - ratio, 0.0f, kBaMax);
+      }
+      baGain_ += (tgt - baGain_) * (tgt < baGain_ ? baDn_ : baUp_);
+      if (tgt == 0.0f && baGain_ < 0.001f) baGain_ = 0.0f;
+      const Svf c0 = baSvf_;
+      baSvf_ = baGain_ > 0.0f ? svfCoef(LS, 100.0f, baGain_, 0.7071f, 1.0f, bgFs_) : kSvfId;
+      const bool was = baSvfOn_; baSvfOn_ = baGain_ > 0.0f;
+      if (was || baSvfOn_) { svfRun(c0, baSvf_, true, L, baS_[0]); svfRun(c0, baSvf_, true, R, baS_[1]); }
+      if (!baSvfOn_) memset(baS_, 0, sizeof(baS_));
     }
     // 1.6) AGC ปรับความดังเท่ากันทุกเพลง: วัดพลังงานเฉลี่ยของเพลง แล้วปรับเกนเข้าหา -14 dBFS RMS
     //      เพิ่มได้ไม่เกิน +6 dB · ลดได้ไม่เกิน -12 dB · เงียบ (< -50 dBFS) ไม่วัด = ไม่ดันเสียงรบกวนขึ้น
@@ -527,6 +561,7 @@ class Processor {
   // คุมเบสลดเบสมากสุดกี่ dB ตั้งแต่อ่านครั้งก่อน (0 = ไม่ได้กด) แล้วรีเซ็ต
   void setAgcHold(bool h) { agcHold_ = h; }             // ระหว่างเสียงทดสอบ: AGC กลับเป็น 0 dB
   float agcDb() const { return 20.0f * log10f(agcC_ > 1e-6f ? agcC_ : 1e-6f); }
+  float bassAutoDb() const { return baGain_; }   // เบสอัตโนมัติดันอยู่กี่ dB
   float takeBassDb() { float v = bgGrMin_; bgGrMin_ = bgGr_; return v; }
   float takeLimiterDb() { float v = 20.0f * log10f(lgrMin_ > 1e-6f ? lgrMin_ : 1e-6f); lgrMin_ = 1.0f; return v; }
 
@@ -691,6 +726,10 @@ class Processor {
   bool agcOn_ = false, agcHold_ = false; float agcC_ = 1, agcPow_ = 0.0398f, agcPu_ = 0.01f, agcPd_ = 0.001f, agcGu_ = 0.001f, agcGd_ = 0.01f;   // AGC
   Coef bgLp_ = kIdentity; float bgLpS_[2] = {0, 0}, bgS_[2][2] = {{0, 0}, {0, 0}};
   Svf bgSvf_ = kSvfId; bool bgSvfOn_ = false;   // shelf ของคุมเบส (SVF)
+  static constexpr float kBaTarget = -6.0f, kBaMax = 9.0f;   // เบสอัตโนมัติ: สัดส่วนเบสเป้าหมาย (dB เทียบทั้งเพลง) / ดันได้สูงสุด
+  bool baOn_ = false, baSvfOn_ = false;
+  float baGain_ = 0, baPb_ = 0.01f, baPt_ = 0.04f, baPa_ = 0.001f, baUp_ = 0.001f, baDn_ = 0.01f, baLpS_[2] = {0, 0}, baS_[2][2] = {{0, 0}, {0, 0}};
+  Svf baSvf_ = kSvfId;
   float bgPk_[16] = {0}; int bgPkI_ = 0;   // พีกเบสย้อนหลัง 16 บล็อก
   float lgain_ = 1, lgrMin_ = 1, lrel_ = 0.0003f;   // ลิมิตเตอร์
   float lrelK_ = 0.9997f, ld_ = 0;                   // ld_ = 1 - เกนปัจจุบัน
