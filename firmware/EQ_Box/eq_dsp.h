@@ -179,6 +179,7 @@ struct Targets {
   float headroomDb;   // เกนที่ลด (<= 0)
   // ครอสโอเวอร์แบบขนาน: แยกเป็น 3 ทาง (LR4 = biquad ละ 2 ตัว) แล้วรวมเฉพาะช่องที่เปิด
   Coef xc[4];         // 0 LP เบส(xlo), 1 HP กลาง(mlo), 2 LP กลาง(mhi), 3 HP แหลม(xhi)
+  float xf[4];        // ความถี่ตัดของ xc[0..3] (Hz) ตัวประมวลผลใช้ค่านี้กับ SVF
   float xg[3];        // เกนแต่ละช่อง 0/1
   bool xon;           // false = เปิดครบ ผ่านตรง
   float mono;         // 0 = สเตอริโอ, 1 = รวมเป็นโมโน
@@ -261,6 +262,7 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   T.xc[1] = coef(HP, m.mlo, 0, 0.7071f, fs);
   T.xc[2] = coef(LP, m.mhi, 0, 0.7071f, fs);
   T.xc[3] = coef(HP, m.xhi, 0, 0.7071f, fs);
+  T.xf[0] = m.xlo; T.xf[1] = m.mlo; T.xf[2] = m.mhi; T.xf[3] = m.xhi;
   for (int i = 0; i < 3; i++) T.xg[i] = (m.xb >> i) & 1 ? 1.0f : 0.0f;
   T.xon = (m.xb & 7) != 7;
   if (m.subOn) {   // ตัดเบสลึก 35 Hz: Butterworth ลำดับ 4 (24 dB/oct) ใช้ช่อง 0 และ 12 ที่ว่างอยู่
@@ -323,10 +325,15 @@ class Processor {
     monoT_ = T.mono; blT_ = T.balL; brT_ = T.balR;
     bgOn_ = T.bassOn; bgThr_ = T.bassThr; agcOn_ = T.agcOn; trimT_ = T.outTrim;
     // ครอสโอเวอร์: เริ่มทำงานจากสถานะ "เปิดครบ" แล้วค่อย ๆ ไล่เกนไปหาเป้า (ไม่มีเสียงป๊อก)
-    memcpy(xc_, T.xc, sizeof(xc_));
+    // ครอสโอเวอร์ (SVF): ความถี่ตัดเลื่อนต่อเนื่อง · เริ่มใช้ = ให้ตัวกรองทำงานเงียบ ๆ ก่อนแล้วค่อยเฟดเข้า · เลิกใช้ = เฟดกลับเป็นเสียงตรง
+    for (int i = 0; i < 4; i++) xfT_[i] = log2f(T.xf[i]);
     for (int i = 0; i < 3; i++) xgT_[i] = T.xg[i];
     xon_ = T.xon;
-    if (xon_ && !xact_) { xact_ = true; memset(xs_, 0, sizeof(xs_)); for (int i = 0; i < 3; i++) xgC_[i] = 1.0f; }
+    if (xon_ && !xact_) {
+      xact_ = true; memset(xs_, 0, sizeof(xs_)); xmixC_ = 0; xwarm_ = 8;   // ~23 ms ให้ตัวกรองเข้าที่ก่อนเฟดเข้า
+      for (int i = 0; i < 3; i++) xgC_[i] = 1.0f;
+      for (int i = 0; i < 4; i++) { xfC_[i] = xfT_[i]; xsv_[i] = xsvCoef(i); }
+    }
     if (!xon_) for (int i = 0; i < 3; i++) xgT_[i] = 1.0f;
   }
   // เกนขาออกเพิ่มเติม: ระดับเสียงมือถือ * เพดานเสียง (ค่อย ๆ เปลี่ยนเหมือนกัน)
@@ -394,24 +401,42 @@ class Processor {
     }
     active_ = act;
     // 3.5) ครอสโอเวอร์ทดสอบลำโพง (แยก 3 ทางขนาน แล้วรวมเฉพาะช่องที่เปิด)
+    //      ตัวกรองเป็น SVF (LR4 = Butterworth 2 ตัวต่อกัน) เลื่อนความถี่ตัดต่อเนื่อง · ผลรวมผสมกับเสียงตรงด้วย xmix:
+    //      เริ่มใช้ → ตัวกรองทำงานเงียบ ๆ 8 บล็อกแล้วค่อยเฟดเข้า · เลิกใช้ → เกนทุกช่องกลับ 1 แล้วเฟดกลับเป็นเสียงตรง (ไม่ตัดฉับ = ไม่มีคลิก)
     if (xact_) {
       float gN[3]; bool allOne = true;
       for (int i = 0; i < 3; i++) { gN[i] = step(xgC_[i], xgT_[i]); if (gN[i] != 1.0f) allOne = false; }
+      float mixT = 1.0f;
+      if (xwarm_ > 0) { xwarm_--; mixT = 0.0f; }
+      else if (!xon_ && allOne) mixT = 0.0f;
+      const float mixN = step(xmixC_, mixT);
+      Svf c0[4]; bool mv[4];
+      for (int i = 0; i < 4; i++) {
+        c0[i] = xsv_[i]; mv[i] = false;
+        if (xfC_[i] != xfT_[i]) {
+          xfC_[i] += (xfT_[i] - xfC_[i]) * alpha_;
+          if (fabsf(xfT_[i] - xfC_[i]) < 1e-4f) xfC_[i] = xfT_[i];
+          xsv_[i] = xsvCoef(i); mv[i] = true;
+        }
+      }
       for (int ch = 0; ch < 2; ch++) {
         float* x = ch ? R : L;
         memcpy(xa_, x, sizeof(xa_)); memcpy(xb_, x, sizeof(xb_)); memcpy(xh_, x, sizeof(xh_));
-        biquad(xc_[0], xa_, xs_[ch][0]); biquad(xc_[0], xa_, xs_[ch][1]);
-        biquad(xc_[1], xb_, xs_[ch][2]); biquad(xc_[1], xb_, xs_[ch][3]);
-        biquad(xc_[2], xb_, xs_[ch][4]); biquad(xc_[2], xb_, xs_[ch][5]);
-        biquad(xc_[3], xh_, xs_[ch][6]); biquad(xc_[3], xh_, xs_[ch][7]);
+        svfRun(c0[0], xsv_[0], mv[0], xa_, xs_[ch][0]); svfRun(c0[0], xsv_[0], mv[0], xa_, xs_[ch][1]);
+        svfRun(c0[1], xsv_[1], mv[1], xb_, xs_[ch][2]); svfRun(c0[1], xsv_[1], mv[1], xb_, xs_[ch][3]);
+        svfRun(c0[2], xsv_[2], mv[2], xb_, xs_[ch][4]); svfRun(c0[2], xsv_[2], mv[2], xb_, xs_[ch][5]);
+        svfRun(c0[3], xsv_[3], mv[3], xh_, xs_[ch][6]); svfRun(c0[3], xsv_[3], mv[3], xh_, xs_[ch][7]);
         for (int i = 0; i < kBlock; i++) {
           const float t = (i + 1) * (1.0f / kBlock);
           const float g0 = xgC_[0] + (gN[0] - xgC_[0]) * t, g1 = xgC_[1] + (gN[1] - xgC_[1]) * t, g2 = xgC_[2] + (gN[2] - xgC_[2]) * t;
-          x[i] = g0 * xa_[i] + g1 * xb_[i] + g2 * xh_[i];
+          const float xm = xmixC_ + (mixN - xmixC_) * t;
+          const float y = g0 * xa_[i] + g1 * xb_[i] + g2 * xh_[i];
+          x[i] = x[i] + xm * (y - x[i]);
         }
       }
       for (int i = 0; i < 3; i++) xgC_[i] = gN[i];
-      if (!xon_ && allOne) xact_ = false;   // กลับมาเปิดครบแล้ว: ผ่านตรง
+      xmixC_ = mixN;
+      if (!xon_ && allOne && xmixC_ == 0.0f && mixT == 0.0f && xwarm_ == 0) xact_ = false;   // เฟดกลับเป็นเสียงตรงครบแล้ว
     }
     // 4) headroom*fader*mute และระดับเสียงมือถือ*เพดาน
     float postN = step(postC_, postT_), outN = step(outC_, outT_);
@@ -675,8 +700,11 @@ class Processor {
   uint16_t dqt_[kHold], lt_ = 0;                                // เวลา (ลำดับตัวอย่าง วนรอบ 65536) ของแต่ละค่าในคิว
   int li_ = 0, dqh_ = 0, dqn_ = 0;
   // ครอสโอเวอร์แบบขนาน
-  Coef xc_[4] = {kIdentity, kIdentity, kIdentity, kIdentity};
+  float xfC_[4] = {8, 8, 11.5f, 11.5f}, xfT_[4] = {8, 8, 11.5f, 11.5f};   // log2 ความถี่ตัด (ปัจจุบัน/เป้า)
+  Svf xsv_[4] = {kSvfId, kSvfId, kSvfId, kSvfId};
+  float xmixC_ = 0; int xwarm_ = 0;
   float xs_[2][8][2] = {};
+  Svf xsvCoef(int i) const { return svfCoef(i == 0 || i == 2 ? LP : HP, exp2f(xfC_[i]), 0, 0.7071f, 1.0f, fsS_); }
   float xgC_[3] = {1, 1, 1}, xgT_[3] = {1, 1, 1};
   bool xon_ = false, xact_ = false;
   float xa_[kBlock], xb_[kBlock], xh_[kBlock];
