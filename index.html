@@ -119,7 +119,7 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .stereo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .stereo label.balctl{flex:1 1 260px;max-width:420px;grid-template-columns:64px 1fr 120px}
 .stereo label.balctl output{white-space:nowrap}
-#subBtn.on,#agcBtn.on{background:var(--ok);color:#fff;font-weight:700}
+#subBtn.on,#agcBtn.on,#baBtn.on{background:var(--ok);color:#fff;font-weight:700}
 #bassBtn.on{background:var(--ok);color:#fff;font-weight:700}
 #bassGr{min-width:110px;font-variant-numeric:tabular-nums}
 #monoBtn.on{background:var(--acc);color:#fff;font-weight:700}
@@ -335,8 +335,9 @@ header .pill{max-width:46vw}
   </div>
   <div class="stereo">
     <button id="subBtn" title="ตัดเสียงต่ำกว่า 35 Hz (หูแทบไม่ได้ยิน แต่ทำให้ดอกซับขยับแรงจนเสี่ยงพัง) เบสจะแน่นขึ้น แอมป์ทำงานเบาลง">ตัดเบสลึก 35 Hz: ปิด</button>
+    <button id="baBtn" title="เพลงที่อัดมาเบสน้อย กล่องจะค่อย ๆ ดันเบสขึ้นให้ใกล้เพลงทั่วไป (สูงสุด +9 dB) · เพลงเบสหนักไม่ดันเพิ่ม · ช่วงเงียบไม่ดัน">เบสอัตโนมัติ: ปิด</button>
     <button id="agcBtn" title="วัดความดังเฉลี่ยของเพลง แล้วปรับให้ทุกเพลงดังใกล้เคียงกัน · เพิ่มได้ไม่เกิน +6 dB · เพลงดังโผล่มาจะลดลงเร็ว">ปรับความดังเท่ากันทุกเพลง: ปิด</button>
-    <span class="note" id="agcV"></span>
+    <span class="note" id="agcV"></span> <span class="note" id="baV"></span>
   </div>
   <div class="stereo" title="เสียงที่ส่งออกจากกล่องจะไม่ดังเกินระดับนี้เลย ไม่ว่าจะดัน EQ / AGC / Main เท่าไหร่ · ใช้เมื่อหูฟังหรือมิกซ์แตก: ลดลงจนหายแตก แล้วไปเพิ่มเสียงที่ปลายทางแทน">
     <label class="ctl balctl">ส่งออกดังสุด <input type="range" id="outMax" min="-30" max="0" step="1" value="0"><output id="outMaxV">0 dB</output></label>
@@ -347,7 +348,7 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020, GLIDE = 0.120;
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9;
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
   const ID = [1,0,0,0,0];
@@ -424,7 +425,7 @@ const EQ = (() => {
 
   function defaults() {
     return { tone: { b: 0, m: 0, t: 0, bf: 100, mf: 1000, tf: 8000 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
-      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000, mono: false, bal: 0, bassOn: true, bassThr: -10, subOn: false, agcOn: false, outMax: 0 };
+      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000, mono: false, bal: 0, bassOn: true, bassThr: -10, subOn: false, agcOn: false, outMax: 0, bassAuto: false };
   }
   // ตรวจช่วงทุกฟิลด์ (ตรงกับ sanitize()/parseMix ในเฟิร์มแวร์)
   function sanitize(o) {
@@ -442,7 +443,7 @@ const EQ = (() => {
       xlo: num(o.xlo, 250, 30, 1000), xhi: num(o.xhi, 3000, 1000, 16000), mlo: num(o.mlo, 250, 40, 2000), mhi: num(o.mhi, 3000, 500, 16000),
       mono: bool(o.mono, false), bal: num(o.bal, 0, -12, 12),   // Mono / บาลานซ์ (ลดอย่างเดียว)
       bassOn: bool(o.bassOn, true), bassThr: num(o.bassThr, -10, -30, 0),   // คุมเบสอัตโนมัติ
-      subOn: bool(o.subOn, false), agcOn: bool(o.agcOn, false), outMax: num(o.outMax, 0, -30, 0)   // ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง
+      subOn: bool(o.subOn, false), agcOn: bool(o.agcOn, false), outMax: num(o.outMax, 0, -30, 0), bassAuto: bool(o.bassAuto, false)   // ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง
     };
     if (m.mhi < m.mlo * 1.5) m.mhi = m.mlo * 1.5;
     if (Array.isArray(o.peq)) for (const p of o.peq) {
@@ -479,7 +480,7 @@ const EQ = (() => {
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
     const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
     return { st, sp, pre: 1, post: m.mute ? 0 : dbToLin(head + m.fader), peakDb: peak, headroomDb: head, xc, xf: [m.xlo, m.mlo, m.mhi, m.xhi], xg, xon: (m.xb & 7) !== 7,
-      mono: m.mono ? 1 : 0, balL: m.bal > 0 ? f32(dbToLin(-m.bal)) : 1, balR: m.bal < 0 ? f32(dbToLin(m.bal)) : 1, bassOn: m.bassOn !== false, bassThr: m.bassThr === undefined ? -10 : m.bassThr, agcOn: !!m.agcOn, outTrim: f32(dbToLin(m.outMax || 0)) };
+      mono: m.mono ? 1 : 0, balL: m.bal > 0 ? f32(dbToLin(-m.bal)) : 1, balR: m.bal < 0 ? f32(dbToLin(m.bal)) : 1, bassOn: m.bassOn !== false, bassThr: m.bassThr === undefined ? -10 : m.bassThr, agcOn: !!m.agcOn, outTrim: f32(dbToLin(m.outMax || 0)), bassAuto: !!m.bassAuto };
   }
 
   // ตัวประมวลผลแบบบล็อก 128 เฟรม (ตรงกับ eq::Processor)
@@ -492,6 +493,9 @@ const EQ = (() => {
       this.monoC = this.monoT = 0; this.blC = this.blT = this.brC = this.brT = 1;   // Mono / บาลานซ์ (ตรงกับ eq_dsp.h)
       this.bgOn = true; this.bgThr = -10; this.bgGr = 0; this.bgGrMin = 0; this.bgFs = fs; this.bgLp = coef('lp', 150, 0, 0.7071, fs); this.bgLpS = [0, 0];   // คุมเบส
       this.trimC = 1; this.trimT = 1;   // ระดับส่งออกสูงสุด (ตรงกับ eq_dsp.h ข้อ 6)
+      // เบสอัตโนมัติ (ตรงกับ eq_dsp.h ข้อ 1.55)
+      this.baOn = false; this.baGain = 0; this.baPt = f32(0.04); this.baPb = f32(0.04 * Math.pow(10, BA_TARGET * 0.1)); this.baLpS = [0, 0]; this.baSvf = SVF_ID.slice(); this.baSvfOn = false; this.baS = [0, 0, 0, 0];
+      this.baPa = f32(1 - Math.exp(-BLOCK / (fs * 2))); this.baUp = f32(1 - Math.exp(-BLOCK / (fs * 2))); this.baDn = f32(1 - Math.exp(-BLOCK / (fs * 0.3)));
       this.agcOn = false; this.agcC = 1; this.agcPow = f32(0.0398);   // AGC (ตรงกับ eq_dsp.h)
       this.agcPu = f32(1 - Math.exp(-BLOCK / (fs * 0.5))); this.agcPd = f32(1 - Math.exp(-BLOCK / (fs * 4))); this.agcGu = f32(1 - Math.exp(-BLOCK / (fs * 3))); this.agcGd = f32(1 - Math.exp(-BLOCK / (fs * 0.3)));
       this.bgSvf = SVF_ID.slice(); this.bgSvfOn = false; this.bgS = [0, 0, 0, 0]; this.bgPk = new Array(16).fill(0); this.bgPkI = 0; this.bgAtk = f32(1 - Math.exp(-BLOCK / (fs * 0.010))); this.bgRel = f32(1 - Math.exp(-BLOCK / (fs * 0.300)));
@@ -508,7 +512,7 @@ const EQ = (() => {
       if (T.sp) for (let k = 0; k < STAGES; k++) this.stageTarget(this.st[k], T.sp[k]);
       this.preT = T.pre; this.postT = T.post;
       this.monoT = T.mono || 0; this.blT = T.balL === undefined ? 1 : T.balL; this.brT = T.balR === undefined ? 1 : T.balR;
-      this.bgOn = T.bassOn !== false; this.bgThr = T.bassThr === undefined ? -10 : T.bassThr; this.agcOn = !!T.agcOn; this.trimT = T.outTrim === undefined ? 1 : T.outTrim;
+      this.bgOn = T.bassOn !== false; this.bgThr = T.bassThr === undefined ? -10 : T.bassThr; this.agcOn = !!T.agcOn; this.trimT = T.outTrim === undefined ? 1 : T.outTrim; this.baOn = !!T.bassAuto;
       if (T.xc) {
         if (T.xf) this.xfT = T.xf.map(f => f32(Math.log2(f)));
         this.xgT = T.xg.slice(); this.xon = T.xon;
@@ -602,6 +606,24 @@ const EQ = (() => {
           L[i] = f32(l + f32(hh * f32(r - l))); R[i] = f32(r + f32(hh * f32(l - r)));
         }
         this.monoC = mN;
+      }
+      // เบสอัตโนมัติ (ตรงกับ eq_dsp.h ข้อ 1.55): เพลงเบสน้อย → ดัน low-shelf 100 Hz สูงสุด +9 dB
+      if (this.baOn || this.baGain > 0) {
+        let tgt = 0;
+        if (this.baOn) {
+          const c = this.bgLp; let pb = 0, pt = 0, s1 = this.baLpS[0], s2 = this.baLpS[1];
+          for (let i = 0; i < BLOCK; i++) { const x = f32(0.5 * f32(L[i] + R[i])), y = f32(c[0] * x + s1); s1 = f32(c[1] * x - c[3] * y + s2); s2 = f32(c[2] * x - c[4] * y); pb = f32(pb + f32(y * y)); pt = f32(pt + f32(x * x)); }
+          if (Math.abs(s1) < 1e-20) s1 = 0; if (Math.abs(s2) < 1e-20) s2 = 0; this.baLpS = [s1, s2];
+          pb = f32(pb / BLOCK); pt = f32(pt / BLOCK);
+          if (pt > 1e-5) { this.baPb = f32(this.baPb + (pb - this.baPb) * this.baPa); this.baPt = f32(this.baPt + (pt - this.baPt) * this.baPa); }
+          const ratio = 10 * Math.log10((this.baPb + 1e-12) / (this.baPt + 1e-12));
+          tgt = clamp(BA_TARGET - ratio, 0, BA_MAX);
+        }
+        this.baGain = f32(this.baGain + (tgt - this.baGain) * (tgt < this.baGain ? this.baDn : this.baUp));
+        if (tgt === 0 && this.baGain < 0.001) this.baGain = 0;
+        const c0 = this.baSvf, was = this.baSvfOn; this.baSvf = this.baGain > 0 ? svfCoef('ls', 100, this.baGain, 0.7071, 1, this.bgFs) : SVF_ID.slice(); this.baSvfOn = this.baGain > 0;
+        if (was || this.baSvfOn) { Proc.svfRun(c0, this.baSvf, true, L, this.baS, 0); Proc.svfRun(c0, this.baSvf, true, R, this.baS, 2); }
+        if (!this.baSvfOn) this.baS = [0, 0, 0, 0];
       }
       // AGC ปรับความดังเท่ากันทุกเพลง (ตรงกับ eq_dsp.h ข้อ 1.6): เป้า -14 dBFS RMS · +6/-12 dB · เงียบไม่วัด
       if (this.agcOn || this.agcC !== 1) {
@@ -800,7 +822,8 @@ function onLine(line) {
   link.lastRx = Date.now();                       // กล่องยังส่งข้อมูลมา = ยังต่ออยู่
   if (link.bad && link.port) setLink(true);       // เคยขึ้นแดงเพราะคำตอบช้า → กลับเป็นเขียวเอง
   if (line.startsWith('@spec ')) {
-    const [a, b, lim, bass, agc] = line.slice(6).split('|');
+    const [a, b, lim, bass, agc, ba] = line.slice(6).split('|');
+    if (ba !== undefined) showBa(Number(ba));
     if (bass !== undefined) showBassGr(Number(bass));
     if (agc !== undefined) showAgc(Number(agc));
     if (a && b) setSpectrum(a.split(',').map(Number), b.split(',').map(Number), lim === undefined ? NaN : Number(lim));
@@ -1740,6 +1763,16 @@ const balText = b => b === 0 ? 'กลาง' : (b > 0 ? 'ขวาเด่น 
 // ---------- ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง (ค่าของลำโพง เก็บในกล่อง) ----------
 $('subBtn').onclick = () => { mix.subOn = !mix.subOn; renderAll(); changed(); };
 $('agcBtn').onclick = () => { mix.agcOn = !mix.agcOn; renderAll(); changed(); };
+$('baBtn').onclick = () => { mix.bassAuto = !mix.bassAuto; renderAll(); changed(); };
+renders.push(() => {
+  $('baBtn').classList.toggle('on', !!mix.bassAuto); $('baBtn').textContent = 'เบสอัตโนมัติ: ' + (mix.bassAuto ? 'เปิด' : 'ปิด');
+  if (!mix.bassAuto) $('baV').textContent = '';
+});
+function showBa(v) {
+  if (!isFinite(v) || !mix.bassAuto) return;
+  const t = 'ดันเบส +' + Math.max(0, v).toFixed(1) + ' dB';
+  if ($('baV').textContent !== t) $('baV').textContent = t;
+}
 renders.push(() => {
   $('subBtn').classList.toggle('on', !!mix.subOn); $('subBtn').textContent = 'ตัดเบสลึก 35 Hz: ' + (mix.subOn ? 'เปิด' : 'ปิด');
   $('agcBtn').classList.toggle('on', !!mix.agcOn); $('agcBtn').textContent = 'ปรับความดังเท่ากันทุกเพลง: ' + (mix.agcOn ? 'เปิด' : 'ปิด');
@@ -1830,7 +1863,7 @@ document.querySelectorAll('.pslot .pname').forEach(b => b.onclick = () => {
 // ---------- A/B: กด = ฟังต้นฉบับ (กล่องชดเชยความดังให้เท่ากัน) กดอีกครั้ง = กลับ · ปิดเองเมื่อสลับแอป/ล็อกส่วนนี้ ----------
 var abHold = false, abKeep = 0, abSnap = '';   // var: ใช้ได้ตั้งแต่โหลดหน้า (changed() อ้างถึงก่อนถึงบรรทัดนี้ได้)
 // ส่วนที่เป็น EQ (ไม่รวม Main/Mute/Mono/บาลานซ์ ซึ่งปรับได้ระหว่างฟังต้นฉบับ)
-const eqKey = m => JSON.stringify(Object.assign({}, m, { fader: 0, mute: false, mono: false, bal: 0, bassOn: true, bassThr: 0, subOn: false, agcOn: false, outMax: 0 }));
+const eqKey = m => JSON.stringify(Object.assign({}, m, { fader: 0, mute: false, mono: false, bal: 0, bassOn: true, bassThr: 0, subOn: false, agcOn: false, outMax: 0, bassAuto: false }));
 async function abSet(on) {
   if (on === abHold) return;
   abHold = on; $('abBtn').classList.toggle('on', on); if (on) abSnap = eqKey(mix);
@@ -1914,7 +1947,7 @@ document.querySelectorAll('.pslot .pload').forEach(b => b.onclick = async () => 
   }
   else { try { const s = store.get('eqpreset' + n); if (s) m = EQ.sanitize(JSON.parse(s)); } catch (e) {} }
   if (!m) { presetNote('ช่อง ' + n + ' ว่างหรือโหลดไม่ได้'); return; }
-  m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax;   // ค่าของลำโพงไม่เปลี่ยน (Main/Mute/Mono/บาลานซ์/คุมเบส/ตัดเบสลึก/AGC/ส่งออกดังสุด)
+  m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax; m.bassAuto = mix.bassAuto;   // ค่าของลำโพงไม่เปลี่ยน (Main/Mute/Mono/บาลานซ์/คุมเบส/ตัดเบสลึก/AGC/ส่งออกดังสุด)
   mix = m; $('peqList').innerHTML = ''; renderAll();
   changed(!link.port ? true : false);            // ต่อกล่องอยู่: กล่องใช้ค่าแล้ว ไม่ต้องส่งซ้ำ
   presetNote('เรียกใช้ช่อง ' + n + ' แล้ว (Main ไม่เปลี่ยน)');
