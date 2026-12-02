@@ -267,7 +267,7 @@ header .pill{max-width:46vw}
     <span class="note" id="toneNote">ใช้คู่กับปุ่มเปิด/ตัดเสียงของแต่ละช่อง เพื่อฟังลำโพงทีละย่าน</span>
   </div>
 </section>
-<section style="grid-column:1/-1">
+<section id="toneSec" style="grid-column:1/-1" hidden>   <!-- ถอดออกจากหน้าจอ: ใช้ PEQ แทน (ค่า TONE เก่าแปลงเป็นจุด PEQ อัตโนมัติ) -->
   <h2>TONE (โทนเสียง) <button id="toneReset" title="เกน 0 dB และความถี่กลับเป็น 100 Hz / 1 kHz / 8 kHz">รีเซ็ต</button></h2>
   <div class="xo3">
     <div class="xocard">
@@ -449,6 +449,10 @@ const EQ = (() => {
       if (m.peq.length >= PEQ_MAX) break;
       if (!p || TYPES.indexOf(p.t) < 0) continue;
       m.peq.push({ t: p.t, f: num(p.f, 1000, 20, 20000), g: hasGain(p.t) ? num(p.g, 0, -15, 15) : 0, q: num(p.q, 0.7, 0.3, 10) });
+    }
+    // TONE ถอดออกจากหน้าเว็บแล้ว: ค่าเก่าที่เกนไม่ใช่ 0 → จุด PEQ ชนิดเดียวกัน (ถ้ายังมีช่องว่าง) เสียงเหมือนเดิมทุกประการ
+    for (const [k, t, fk] of [['b', 'ls', 'bf'], ['m', 'pk', 'mf'], ['t', 'hs', 'tf']]) {
+      if (m.tone[k] !== 0 && m.peq.length < PEQ_MAX) { m.peq.push({ t, f: m.tone[fk], g: m.tone[k], q: f32(0.7) }); m.tone[k] = 0; }
     }
     m.gl = []; m.gr = [];
     for (let i = 0; i < NB; i++) {
