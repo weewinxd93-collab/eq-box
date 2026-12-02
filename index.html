@@ -449,7 +449,7 @@ const EQ = (() => {
     if (Array.isArray(o.peq)) for (const p of o.peq) {
       if (m.peq.length >= PEQ_MAX) break;
       if (!p || TYPES.indexOf(p.t) < 0) continue;
-      m.peq.push({ t: p.t, f: num(p.f, 1000, 20, 20000), g: hasGain(p.t) ? num(p.g, 0, -15, 15) : 0, q: num(p.q, 0.7, 0.3, 10) });
+      m.peq.push({ t: p.t, f: num(p.f, 1000, 20, 20000), g: hasGain(p.t) ? num(p.g, 0, -18, 18) : 0, q: num(p.q, 0.7, 0.3, 10) });
     }
     // TONE ถอดออกจากหน้าเว็บแล้ว: ค่าเก่าที่เกนไม่ใช่ 0 → จุด PEQ ชนิดเดียวกัน (ถ้ายังมีช่องว่าง) เสียงเหมือนเดิมทุกประการ
     for (const [k, t, fk] of [['b', 'ls', 'bf'], ['m', 'pk', 'mf'], ['t', 'hs', 'tf']]) {
@@ -1264,7 +1264,7 @@ cv.addEventListener('pointermove', e => {
   if (dragIdx < 0) return;
   const r = cv.getBoundingClientRect(), g = geom(), p = mix.peq[dragIdx];
   p.f = Math.round(Math.min(20000, Math.max(20, fOf(e.clientX - r.left, g))));
-  if (EQ.hasGain(p.t)) p.g = Math.round(Math.min(15, Math.max(-15, dbOf(e.clientY - r.top, g))) * 2) / 2;
+  if (EQ.hasGain(p.t)) p.g = Math.round(Math.min(18, Math.max(-18, dbOf(e.clientY - r.top, g))) * 2) / 2;
   renderPeq(); changed();
 });
 cv.addEventListener('pointerup', () => { dragIdx = -1; draw(); });
@@ -1613,7 +1613,7 @@ function renderPeq() {
         <button class="del" title="ลบจุดนี้">✕</button></div>
         <div class="peq-ctl">
         <div class="f"><span>ความถี่ (Hz)</span><input type="range" min="0" max="1000" data-k="f"><input type="number" min="20" max="20000" step="1" data-k="fn"></div>
-        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-15" max="15" step="0.5" data-k="g"><input type="number" min="-15" max="15" step="0.5" data-k="gn"></div>
+        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-18" max="18" step="0.5" data-k="g"><input type="number" min="-18" max="18" step="0.5" data-k="gn"></div>
         <div class="f"><span class="ql">ความกว้าง (Q)</span><input type="range" min="0" max="1000" data-k="q" title="ลากซ้าย = กว้าง · ลากขวา = แคบ"><span class="qv"></span></div>
         </div>`;
       const q = s => row.querySelector(s);
@@ -1630,7 +1630,7 @@ function renderPeq() {
       q('[data-k=f]').oninput = e => { mix.peq[i].f = Math.round(logVal(e.target.value / 1000, 20, 20000)); renderPeq(); changed(); };
       q('[data-k=fn]').onchange = e => { mix.peq[i].f = Math.min(20000, Math.max(20, Number(e.target.value) || 1000)); renderPeq(); changed(); };
       q('[data-k=g]').oninput = e => { mix.peq[i].g = Number(e.target.value); renderPeq(); changed(); };
-      q('[data-k=gn]').onchange = e => { mix.peq[i].g = Math.min(15, Math.max(-15, Number(e.target.value) || 0)); renderPeq(); changed(); };
+      q('[data-k=gn]').onchange = e => { mix.peq[i].g = Math.min(18, Math.max(-18, Number(e.target.value) || 0)); renderPeq(); changed(); };
       q('[data-k=q]').oninput = e => { const p = mix.peq[i], [lo, hi, d] = qRange(p.t); p.q = Math.round(tfVal(e.target.value / 1000, lo, hi, d) * 100) / 100; renderPeq(); changed(); };
       q('.del').onclick = () => { mix.peq.splice(i, 1); list.innerHTML = ''; renderPeq(); changed(); };
       list.appendChild(row);
@@ -1659,7 +1659,7 @@ function addPeq(f, g) {
   if (!mix.peqOn) mix.peqOn = true;
   // จุดแรก = เบส, ถัดไป = กลาง, แหลม แล้วค่อยเติมช่องว่างระหว่างกลาง
   if (f === undefined) { const used = mix.peq.map(p => p.f), cand = [100, 1000, 8000, 250, 3000, 60, 500, 12000]; f = cand.find(c => used.indexOf(c) < 0) || 1000; }
-  mix.peq.push({ t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(15, Math.max(-15, g)) * 2) / 2, q: 1 });
+  mix.peq.push({ t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(18, Math.max(-18, g)) * 2) / 2, q: 1 });
   mix.peq.sort((a, b) => a.f - b.f);   // เรียงหมายเลขจากเบส → กลาง → แหลม
   $('peqList').innerHTML = ''; renderPeq(); changed();
   return true;
