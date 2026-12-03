@@ -119,6 +119,8 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 .stereo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .stereo label.balctl{flex:1 1 260px;max-width:420px;grid-template-columns:64px 1fr 120px}
 .stereo label.balctl output{white-space:nowrap}
+section.specoff .lvl,section.specoff canvas#spec,section.specoff #specNote,section.specoff #specInfo,section.specoff .legend{display:none}
+#specBtn.on{background:var(--ok);color:#fff;font-weight:700}
 #subBtn.on,#agcBtn.on,#baBtn.on{background:var(--ok);color:#fff;font-weight:700}
 #bassBtn.on{background:var(--ok);color:#fff;font-weight:700}
 #bassGr{min-width:110px;font-variant-numeric:tabular-nums}
@@ -207,6 +209,7 @@ header .pill{max-width:46vw}
 
     <span class="spacer"></span>
     <span id="specInfo">ยังไม่มีสัญญาณ</span>
+    <button id="specBtn" title="ปิดกราฟ = กล่องหยุดส่งข้อมูลกราฟทางบลูทูธ วิทยุมือถือว่างที่สุด เพลงเสถียรที่สุด">กราฟ: เปิด</button>
   </h2>
   <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
   <canvas id="spec"></canvas>
@@ -217,7 +220,7 @@ header .pill{max-width:46vw}
   <h2>การตอบสนองรวม
     <span class="legend"><b style="background:var(--acc)"></b>L<b style="background:var(--accR)"></b>R</span>
     <button id="peqAdd2" title="เพิ่มจุด PEQ (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด PEQ</button>
-    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button> <button id="abBtn" title="กด = ฟังเสียงต้นฉบับตามที่เข้ามาจริง (ปิด EQ ทั้งหมด ไม่ปรับความดัง) · กดอีกครั้ง หรือปรับ EQ = กลับเป็นเสียงที่ปรับ">A/B ฟังต้นฉบับ</button>
+    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button> <button id="abBtn" hidden title="กด = ฟังเสียงต้นฉบับตามที่เข้ามาจริง (ปิด EQ ทั้งหมด ไม่ปรับความดัง) · กดอีกครั้ง หรือปรับ EQ = กลับเป็นเสียงที่ปรับ">A/B ฟังต้นฉบับ</button>
     <span class="spacer"></span>
     <button id="hrBtn" title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
     <span id="hdr">Headroom 0.0 dB</span>
@@ -290,7 +293,7 @@ header .pill{max-width:46vw}
 </div>
 
 
-<section>
+<section id="geqSec" hidden>   <!-- GEQ ถอดออกแล้ว (กล่องไม่มีตัวกรอง GEQ): ใช้ PEQ แทน -->
   <h2>GEQ 31 แถบ <button id="geqOn">เปิด</button>
     <span class="seg" id="chSeg"><button data-ch="L" class="on">L</button><button data-ch="R">R</button></span>
     <button id="link" class="on">ลิงก์ L+R</button>
@@ -335,7 +338,7 @@ header .pill{max-width:46vw}
   </div>
   <div class="stereo">
     <button id="subBtn" title="ตัดเสียงต่ำกว่า 35 Hz (หูแทบไม่ได้ยิน แต่ทำให้ดอกซับขยับแรงจนเสี่ยงพัง) เบสจะแน่นขึ้น แอมป์ทำงานเบาลง">ตัดเบสลึก 35 Hz: ปิด</button>
-    <button id="baBtn" title="เพลงที่อัดมาเบสน้อย กล่องจะค่อย ๆ ดันเบสขึ้นให้ใกล้เพลงทั่วไป (สูงสุด +9 dB) · เพลงเบสหนักไม่ดันเพิ่ม · ช่วงเงียบไม่ดัน">เบสอัตโนมัติ: ปิด</button>
+    <button id="baBtn" hidden title="เพลงที่อัดมาเบสน้อย กล่องจะค่อย ๆ ดันเบสขึ้นให้ใกล้เพลงทั่วไป (สูงสุด +9 dB) · เพลงเบสหนักไม่ดันเพิ่ม · ช่วงเงียบไม่ดัน">เบสอัตโนมัติ: ปิด</button>
     <button id="agcBtn" title="วัดความดังเฉลี่ยของเพลง แล้วปรับให้ทุกเพลงดังใกล้เคียงกัน · เพิ่มได้ไม่เกิน +6 dB · เพลงดังโผล่มาจะลดลงเร็ว">ปรับความดังเท่ากันทุกเพลง: ปิด</button>
     <span class="note" id="agcV"></span> <span class="note" id="baV"></span>
   </div>
@@ -348,7 +351,7 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED + 2 * NB, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9;
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9;
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
   const ID = [1,0,0,0,0];
@@ -443,7 +446,7 @@ const EQ = (() => {
       xlo: num(o.xlo, 250, 30, 1000), xhi: num(o.xhi, 3000, 1000, 16000), mlo: num(o.mlo, 250, 40, 2000), mhi: num(o.mhi, 3000, 500, 16000),
       mono: bool(o.mono, false), bal: num(o.bal, 0, -12, 12),   // Mono / บาลานซ์ (ลดอย่างเดียว)
       bassOn: bool(o.bassOn, true), bassThr: num(o.bassThr, -10, -30, 0),   // คุมเบสอัตโนมัติ
-      subOn: bool(o.subOn, false), agcOn: bool(o.agcOn, false), outMax: num(o.outMax, 0, -30, 0), bassAuto: bool(o.bassAuto, false)   // ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง
+      subOn: bool(o.subOn, false), agcOn: bool(o.agcOn, false), outMax: num(o.outMax, 0, -30, 0), bassAuto: false   // (เบสอัตโนมัติถอดออกแล้ว) ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง
     };
     if (m.mhi < m.mlo * 1.5) m.mhi = m.mlo * 1.5;
     if (Array.isArray(o.peq)) for (const p of o.peq) {
@@ -474,7 +477,6 @@ const EQ = (() => {
     P(2, 'pk', m.tone.mf, m.tone.m, f32(0.7));
     P(3, 'hs', m.tone.tf, m.tone.t, f32(0.7));
     if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => P(4 + i, p.t, p.f, p.g, p.q));
-    if (m.geqOn) for (let i = 0; i < NB; i++) { P(SHARED + i, 'pk', GEQ_F[i], m.gl[i], f32(4.32)); P(SHARED + NB + i, 'pk', GEQ_F[i], m.gr[i], f32(4.32)); }
     const peak = peakDb(st, cen, fs), head = (m.autoHr === true && peak > 0) ? -peak : 0;
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
@@ -873,7 +875,7 @@ async function afterConnect() {
   setLink(true, 'กำลังเชื่อมต่อ…');
   if (link.kind === 'ble') await new Promise(r => setTimeout(r, 400));   // รอกล่องแจ้ง MTU
   await getCeil();
-  await request('!spec on', '@ok spec');
+  await request(specOn ? '!spec on' : '!spec off', '@ok spec');
   presetRefresh();
   await pullFromBox();   // ใช้ค่าในกล่อง ไม่ส่งค่าที่หน้าเว็บจำไว้ทับ (กันค่าเก่า/ค่าดังจากเครื่องอื่น)
   pollStatus();
@@ -1009,6 +1011,9 @@ let sendTimer = 0, lastSend = 0, inflight = false, dirty = false;
 // sentMix = ค่าที่กล่องยืนยันล่าสุด · ลาก EQ แล้วส่งเฉพาะที่เปลี่ยน (!mixp สั้น ๆ ไม่กี่สิบไบต์)
 // เดิมส่งครบชุด ~1.2 KB ทุก 0.12 วินาที → วิทยุบลูทูธยุ่งจนเพลงมาไม่ทัน เสียงกระตุก/หาย
 let sentMix = null;
+// ข้อความที่ส่งกล่อง: ตัดค่าที่กล่องไม่ใช้แล้ว (GEQ / เบสอัตโนมัติ) ให้ข้อความทางบลูทูธสั้นลง
+const WIRE_SKIP = { gl: 1, gr: 1, geqOn: 1, range: 1, bassAuto: 1 };
+const wire = m => JSON.stringify(m, (k, v) => WIRE_SKIP[k] ? undefined : v);
 function mixPatch(a, b) {
   const p = {}; let n = 0;
   for (const k of Object.keys(b)) {
@@ -1032,7 +1037,7 @@ function sendNow() {
   if (mode !== 'box' || !link.port) return;
   if (inflight) { sendTimer = setTimeout(sendNow, 40); return; }
   dirty = false;
-  const snap = JSON.parse(JSON.stringify(mix)), body = sentMix ? mixPatch(sentMix, snap) : JSON.stringify(snap);
+  const snap = JSON.parse(JSON.stringify(mix)), body = sentMix ? mixPatch(sentMix, snap) : wire(snap);
   if (body === null) return;   // ไม่มีอะไรเปลี่ยน
   inflight = true; lastSend = Date.now();
   request((sentMix ? '!mixp ' : '!mix ') + body, '@ok mix')
@@ -1304,6 +1309,7 @@ function drawGr() {
   $('grNote').style.color = gr > 3 ? col : '';
 }
 function setSpectrum(a, b, lim) {
+  if (!specOn) return;
   if (!a || !b || a.length !== EQ.NB || b.length !== EQ.NB || a.some(v => !isFinite(v)) || b.some(v => !isFinite(v))) return;
   tgtIn = a.slice(); tgtOut = b.slice(); specLast = performance.now();
   if (!specIn) { specIn = a.slice(); specOut = b.slice(); }
@@ -1332,6 +1338,18 @@ function specFrame(now) {
   if (tgtIn && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; if (limShow < 0) { limShow = Math.min(0, limShow + 0.5); drawGr(); } }
   specAnim = moving || now - specLast < 2000 ? requestAnimationFrame(specFrame) : 0;
 }
+// ปุ่มเปิด/ปิดกราฟสัญญาณ (จำค่าไว้ในเครื่อง)
+var specOn = store.get('specOn') !== '0';
+function renderSpecBtn() {
+  $('specBtn').classList.toggle('on', specOn); $('specBtn').textContent = 'กราฟ: ' + (specOn ? 'เปิด' : 'ปิด');
+  $('specBtn').closest('section').classList.toggle('specoff', !specOn);
+}
+$('specBtn').onclick = () => {
+  specOn = !specOn; store.set('specOn', specOn ? '1' : '0'); renderSpecBtn();
+  if (!specOn) clearSpectrum();
+  if (link.port) { specPaused = false; clearTimeout(specResumeT); specResumeT = 0; request(specOn ? '!spec on' : '!spec off', '@ok spec'); }
+};
+renderSpecBtn();
 function clearSpectrum() { specIn = specOut = tgtIn = tgtOut = null; lvPk = -99; specOffset = 0; limShow = 0; drawGr(); $('specInfo').textContent = 'ยังไม่มีสัญญาณ'; $('specInfo').style.color = ''; drawSpec(); }
 // แถบวัดความดังขาออก: -40..0 dBFS  เขียว = ปลอดภัย · เหลือง (-12..-6 ขึ้นไป) = ใกล้เต็ม · แดง (> -3) = เสี่ยงแตก
 function drawLevel() {
@@ -1395,14 +1413,14 @@ let saveLocalT = 0;
 // ระหว่างลาก (มือถือต่อบลูทูธ): หยุดกราฟสัญญาณชั่วคราว ให้วิทยุบลูทูธของมือถือว่างพอส่งเพลง · ปล่อยนิ้ว 0.6 วิแล้วเปิดกลับเอง
 var specPaused = false, specResumeT = 0;   // var: disconnectBox อาจถูกเรียกก่อนบรรทัดนี้ทำงาน
 function dragStart() {
-  if (link.kind !== 'ble' || !link.port) return;
+  if (link.kind !== 'ble' || !link.port || !specOn) return;
   clearTimeout(specResumeT); specResumeT = 0;
   if (!specPaused) { specPaused = true; request('!spec off', '@ok spec'); }
 }
 function dragEnd() {
   if (!specPaused) return;
   clearTimeout(specResumeT);
-  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; if (link.port) request('!spec on', '@ok spec'); }, 600);
+  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; if (link.port && specOn) request('!spec on', '@ok spec'); }, 600);
 }
 document.addEventListener('pointerup', () => dragEnd(), true);
 document.addEventListener('pointercancel', () => dragEnd(), true);
@@ -1953,7 +1971,7 @@ document.querySelectorAll('.pslot .psave').forEach(b => b.onclick = async () => 
   clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'บันทึก';
   let ok = false;
   if (link.port) {
-    sentMix = null; ok = (await request('!mix ' + JSON.stringify(mix), '@ok mix')) !== null && (await request('!psave ' + n, '@ok psave')) !== null;
+    sentMix = null; ok = (await request('!mix ' + wire(mix), '@ok mix')) !== null && (await request('!psave ' + n, '@ok psave')) !== null;
   } else { store.set('eqpreset' + n, JSON.stringify(mix)); ok = !!store.get('eqpreset' + n); }
   presetNote(ok ? 'บันทึกลงช่อง ' + n + ' แล้ว' + (link.port ? ' (ในกล่อง)' : ' (ในเครื่องนี้)') : 'บันทึกไม่สำเร็จ');
   await presetRefresh();
