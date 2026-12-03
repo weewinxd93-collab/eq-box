@@ -61,6 +61,10 @@ canvas#resp{position:relative;width:100%;height:240px;display:block;background:t
 canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);border-radius:8px}
 .legend{font-size:12px;color:var(--dim)} .legend b{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
 /* แถว PEQ: หัว (เลข + ชนิด + ลบ) แล้วตามด้วยตัวปรับ 3 ช่องที่ขึ้นบรรทัดใหม่เองเมื่อจอแคบ ไม่ล้นขอบ */
+#peqList .peq-row:not(.sel){display:none}
+.pchips{display:inline-flex;flex-wrap:wrap;gap:6px}
+.pchips button{min-width:34px;height:30px;padding:0 8px;border-radius:15px;border:2px solid var(--pc);background:transparent;color:var(--text);font-weight:700}
+.pchips button.on{background:var(--pc);color:#fff}
 .peq-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 0;border-top:1px solid var(--line)}
 .peq-head{display:flex;align-items:center;gap:10px;flex:0 0 auto}
 .peq-ctl{flex:1 1 480px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px 18px}
@@ -236,7 +240,7 @@ header .pill{max-width:46vw}
   <div class="note">แตะสองครั้งบนกราฟเพื่อเพิ่มจุด PEQ ที่ความถี่นั้น (เกนเริ่ม 0) · ลากจุดเพื่อเปลี่ยนความถี่และเกน · หมุนล้อเมาส์บนจุดเพื่อเปลี่ยน Q</div>
 </section>
 <section>
-  <h2>PEQ <button id="peqOn">เปิด</button> <button id="peqAdd">+ เพิ่มจุด</button> <span class="note" id="peqCount"></span></h2>
+  <h2>PEQ <button id="peqOn">เปิด</button> <button id="peqAdd">+ เพิ่มจุด</button> <span class="note" id="peqCount"></span> <span class="pchips" id="peqChips"></span></h2>
   <div id="peqList"></div>
 </section>
 
@@ -1266,7 +1270,7 @@ function hit(e) {
   mix.peq.forEach((p, i) => { const d = Math.hypot(xOf(p.f, g) - x, yOf(EQ.hasGain(p.t) ? p.g : 0, g) - y); if (d < bd) { bd = d; best = i; } });
   return { i: mix.peqOn ? best : -1, x, y, g };
 }
-cv.addEventListener('pointerdown', e => { const h = hit(e); if (h.i >= 0) { dragIdx = h.i; cv.setPointerCapture(e.pointerId); draw(); dragStart(); } });
+cv.addEventListener('pointerdown', e => { const h = hit(e); if (h.i >= 0) { dragIdx = h.i; cv.setPointerCapture(e.pointerId); if (selPeq !== h.i) { selPeq = h.i; renderPeq(); } draw(); dragStart(); } });
 cv.addEventListener('pointermove', e => {
   if (dragIdx < 0) return;
   const r = cv.getBoundingClientRect(), g = geom(), p = mix.peq[dragIdx];
@@ -1652,9 +1656,19 @@ function renderPeq() {
       q('[data-k=g]').oninput = e => { mix.peq[i].g = Number(e.target.value); renderPeq(); changed(); };
       q('[data-k=gn]').onchange = e => { mix.peq[i].g = Math.min(18, Math.max(-18, Number(e.target.value) || 0)); renderPeq(); changed(); };
       q('[data-k=q]').oninput = e => { const p = mix.peq[i], [lo, hi, d] = qRange(p.t); p.q = Math.round(tfVal(e.target.value / 1000, lo, hi, d) * 100) / 100; renderPeq(); changed(); };
-      q('.del').onclick = () => { mix.peq.splice(i, 1); list.innerHTML = ''; renderPeq(); changed(); };
+      q('.del').onclick = () => { mix.peq.splice(i, 1); selPeq = Math.max(0, i - 1); list.innerHTML = ''; renderPeq(); changed(); };
       list.appendChild(row);
     });
+  }
+  if (!(selPeq >= 0)) selPeq = 0;   // ยังไม่ถึงบรรทัดประกาศตอนเปิดหน้า
+  if (selPeq >= mix.peq.length) selPeq = Math.max(0, mix.peq.length - 1);
+  { const ch = $('peqChips');
+    if (ch.children.length !== mix.peq.length) {
+      ch.innerHTML = mix.peq.map((_, i) => `<button data-i="${i}" style="--pc:${PEQ_COL[i]}" title="เลือกจุด ${i + 1}">${i + 1}</button>`).join('');
+      ch.querySelectorAll('button').forEach(b => b.onclick = () => selectPeq(Number(b.dataset.i)));
+    }
+    [...ch.children].forEach((b, i) => b.classList.toggle('on', i === selPeq));
+    [...list.children].forEach((r, i) => r.classList.toggle('sel', i === selPeq));
   }
   mix.peq.forEach((p, i) => {
     const row = list.children[i], q = s => row.querySelector(s), gOk = EQ.hasGain(p.t);
@@ -1674,13 +1688,18 @@ function renderPeq() {
 }
 $('peqOn').onclick = () => { mix.peqOn = !mix.peqOn; renderPeq(); changed(); };
 // เพิ่มจุด PEQ: ไม่ระบุตำแหน่ง = เลือกความถี่ที่ยังว่าง, ระบุ = ตรงที่แตะบนกราฟ
+// จุดที่เลือก (แสดงแถบปรับเฉพาะจุดนี้ใต้กราฟ) · var: ใช้ได้ก่อนถึงบรรทัดนี้
+var selPeq = 0;
+function selectPeq(i) { selPeq = i; renderPeq(); draw(); }
 function addPeq(f, g) {
   if (mix.peq.length >= EQ.PEQ_MAX) return false;
   if (!mix.peqOn) mix.peqOn = true;
   // จุดแรก = เบส, ถัดไป = กลาง, แหลม แล้วค่อยเติมช่องว่างระหว่างกลาง
   if (f === undefined) { const used = mix.peq.map(p => p.f), cand = [100, 1000, 8000, 250, 3000, 60, 500, 12000]; f = cand.find(c => used.indexOf(c) < 0) || 1000; }
-  mix.peq.push({ t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(18, Math.max(-18, g)) * 2) / 2, q: 1 });
+  const np = { t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(18, Math.max(-18, g)) * 2) / 2, q: 1 };
+  mix.peq.push(np);
   mix.peq.sort((a, b) => a.f - b.f);   // เรียงหมายเลขจากเบส → กลาง → แหลม
+  selPeq = mix.peq.indexOf(np);        // เลือกจุดที่เพิ่งเพิ่ม
   $('peqList').innerHTML = ''; renderPeq(); changed();
   return true;
 }
