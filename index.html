@@ -477,9 +477,6 @@ const EQ = (() => {
     // ช่อง 0 (Low cut เดิม) ว่างไว้ · ครอสโอเวอร์ LR4 (Butterworth Q 0.7071 สองตัวต่อกัน) ตรงกับ eq_dsp.h
     const q7 = f32(0.7071);
     if (m.subOn) { P(0, 'hp', 35, 0, f32(0.5412)); P(12, 'hp', 35, 0, f32(1.3066)); }   // ตัดเบสลึก 35 Hz 24 dB/oct (ตรงกับ eq_dsp.h)
-    P(1, 'ls', m.tone.bf, m.tone.b, f32(0.7));
-    P(2, 'pk', m.tone.mf, m.tone.m, f32(0.7));
-    P(3, 'hs', m.tone.tf, m.tone.t, f32(0.7));
     if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => P(4 + i, p.t, p.f, p.g, p.q));
     const peak = peakDb(st, cen, fs), head = (m.autoHr === true && peak > 0) ? -peak : 0;
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
@@ -879,7 +876,8 @@ async function afterConnect() {
   setLink(true, 'กำลังเชื่อมต่อ…');
   if (link.kind === 'ble') await new Promise(r => setTimeout(r, 400));   // รอกล่องแจ้ง MTU
   await getCeil();
-  await request(specOn ? '!spec on' : '!spec off', '@ok spec');
+  specOn = specPref(); renderSpecBtn(); if (!specOn) clearSpectrum();   // ค่าของช่องทางนี้ (บลูทูธเริ่มที่ปิด)
+  await request(specOn && !document.hidden ? '!spec on' : '!spec off', '@ok spec');
   presetRefresh();
   await pullFromBox();   // ใช้ค่าในกล่อง ไม่ส่งค่าที่หน้าเว็บจำไว้ทับ (กันค่าเก่า/ค่าดังจากเครื่องอื่น)
   pollStatus();
@@ -1343,13 +1341,15 @@ function specFrame(now) {
   specAnim = moving || now - specLast < 2000 ? requestAnimationFrame(specFrame) : 0;
 }
 // ปุ่มเปิด/ปิดกราฟสัญญาณ (จำค่าไว้ในเครื่อง)
-var specOn = store.get('specOn') !== '0';
+const specKey = () => 'specOn_' + (link.kind || 'pc');
+const specPref = () => { const v = store.get(specKey()); return v === null || v === undefined ? link.kind !== 'ble' : v === '1'; };
+var specOn = specPref();
 function renderSpecBtn() {
   $('specBtn').classList.toggle('on', specOn); $('specBtn').textContent = 'กราฟ: ' + (specOn ? 'เปิด' : 'ปิด');
   $('specBtn').closest('section').classList.toggle('specoff', !specOn);
 }
 $('specBtn').onclick = () => {
-  specOn = !specOn; store.set('specOn', specOn ? '1' : '0'); renderSpecBtn();
+  specOn = !specOn; store.set(specKey(), specOn ? '1' : '0'); renderSpecBtn();
   if (!specOn) clearSpectrum();
   if (link.port) { specPaused = false; clearTimeout(specResumeT); specResumeT = 0; request(specOn ? '!spec on' : '!spec off', '@ok spec'); }
 };
@@ -1939,7 +1939,10 @@ $('abBtn').onclick = () => abSet(!abHold);   // กดสลับ: ต้นฉ
 
 
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) abSet(false); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) abSet(false);
+  if (link.port && specOn) { specPaused = false; clearTimeout(specResumeT); specResumeT = 0; request(document.hidden ? '!spec off' : '!spec on', '@ok spec'); }
+});
 
 $('hrBtn').onclick = () => { mix.autoHr = mix.autoHr !== true; changed(); };
 
