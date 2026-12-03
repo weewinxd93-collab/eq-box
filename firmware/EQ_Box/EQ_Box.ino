@@ -95,10 +95,6 @@ static volatile uint32_t toneUntil = 0;      // millis() ที่จะปิ�
 static const char* toneName(uint8_t t) { return t == 1 ? "pink" : t == 2 ? "sweep" : "off"; }
 static bool toneActive() { return toneType != 0 && (int32_t)(toneUntil - millis()) > 0; }
 
-// ---- A/B: ฟังเสียงต้นฉบับ (ข้าม EQ/ครอสโอเวอร์) ระหว่างกดค้างบนหน้าเว็บ · ไม่บันทึก · กลับเองใน 15 วินาทีถ้าไม่ต่ออายุ ----
-static volatile uint32_t abUntil = 0;
-static float abMatchDb = 0;            // (ไม่ชดเชยความดังแล้ว: ต้นฉบับ = เสียงที่เข้ามาจริง) ส่ง 0 ให้หน้าเว็บเสมอ
-static bool abActive() { return (int32_t)(abUntil - millis()) > 0; }
 
 static const size_t BLOCK_BYTES = eq::kBlock * 4;  // 128 เฟรม * 2 ช่อง * 16 บิต
 
@@ -260,11 +256,6 @@ static void pushTargets() {
   eq::Mix m = mix;
   if (m.fader > ceilingDb) m.fader = ceilingDb;   // เพดาน = ขีดสูงสุดของ Main
   eq::buildTargets(m, (float)sampleRate, t);
-  if (abActive()) {   // A/B: เสียงต้นฉบับจริงตามที่เข้ามา (ปิด EQ/ครอสโอเวอร์ทั้งหมด ไม่เพิ่ม/ลดความดัง) คงค่าของลำโพง Main/Mute/Mono/บาลานซ์
-    eq::Mix f; f.fader = m.fader; f.mute = m.mute; f.mono = m.mono; f.bal = m.bal; f.bassOn = m.bassOn; f.bassThr = m.bassThr; f.subOn = m.subOn; f.agcOn = m.agcOn; f.outMax = m.outMax;   // คุมเบส/ตัดเบสลึก/AGC ยังทำงาน (กันลำโพง + ความดังเท่าเดิม)
-    abMatchDb = 0;
-    eq::buildTargets(f, (float)sampleRate, t);
-  }
   lastHeadroom = t.headroomDb; lastPeak = t.peakDb;
   uint32_t w = millis();
   while (stagingReady && millis() - w < 100) delay(1);   // รอ DSP รับชุดก่อนหน้า
@@ -292,13 +283,7 @@ static float numOr(JsonVariantConst v, float def) {
 static bool boolOr(JsonVariantConst v, bool def) { return v.is<bool>() ? v.as<bool>() : def; }
 
 // base = ค่าที่ใช้เมื่อ JSON ไม่มีฟิลด์นั้น: !mix ใช้ค่าเริ่มต้น (ส่งมาครบชุด) · !mixp ใช้ค่าปัจจุบัน (ส่งมาเฉพาะที่เปลี่ยน)
-// gl/gr รับได้ทั้งอาร์เรย์ครบ 31 ช่อง หรือออบเจกต์เฉพาะช่องที่เปลี่ยน เช่น {"5":3.5}
-static void geqPatch(JsonVariantConst v, float* dst) {
-  if (v.is<JsonArrayConst>()) { JsonArrayConst a = v; for (int i = 0; i < eq::kGeqBands; i++) dst[i] = numOr(a[i], dst[i]); }
-  else if (v.is<JsonObjectConst>()) for (JsonPairConst kv : v.as<JsonObjectConst>()) {
-    const int i = atoi(kv.key().c_str()); if (i >= 0 && i < eq::kGeqBands) dst[i] = numOr(kv.value(), dst[i]);
-  }
-}
+// (GEQ ถอดออกแล้ว: ช่อง gl/gr/geqOn/range ใน JSON เก่าจะถูกข้ามไป)
 static bool parseMix(const char* body, size_t len, eq::Mix& out, const eq::Mix& base = eq::Mix()) {
   if (len == 0 || len > MAX_LINE) return false;
   JsonDocument doc;
@@ -322,9 +307,6 @@ static bool parseMix(const char* body, size_t len, eq::Mix& out, const eq::Mix& 
       q.t = t; q.f = numOr(p["f"], 1000); q.g = numOr(p["g"], 0); q.q = numOr(p["q"], 0.7f);
     }
   }
-  m.geqOn = boolOr(o["geqOn"], m.geqOn);
-  m.range = (int)numOr(o["range"], (float)m.range);
-  geqPatch(o["gl"], m.gl); geqPatch(o["gr"], m.gr);
   m.fader = numOr(o["fader"], m.fader);
   m.mute = boolOr(o["mute"], m.mute);
   m.autoHr = boolOr(o["autoHr"], m.autoHr);
@@ -333,7 +315,7 @@ static bool parseMix(const char* body, size_t len, eq::Mix& out, const eq::Mix& 
   m.mlo = numOr(o["mlo"], m.mlo); m.mhi = numOr(o["mhi"], m.mhi);
   m.mono = boolOr(o["mono"], m.mono); m.bal = numOr(o["bal"], m.bal);
   m.bassOn = boolOr(o["bassOn"], m.bassOn); m.bassThr = numOr(o["bassThr"], m.bassThr);
-  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn); m.outMax = numOr(o["outMax"], m.outMax); m.bassAuto = boolOr(o["bassAuto"], m.bassAuto);
+  m.subOn = boolOr(o["subOn"], m.subOn); m.agcOn = boolOr(o["agcOn"], m.agcOn); m.outMax = numOr(o["outMax"], m.outMax);
   eq::sanitize(m);
   out = m;
   return true;
@@ -350,15 +332,12 @@ static String mixToJson(const eq::Mix& m) {
     JsonObject p = peq.add<JsonObject>();
     p["t"] = eq::kTypeName[m.peq[i].t]; p["f"] = m.peq[i].f; p["g"] = m.peq[i].g; p["q"] = m.peq[i].q;
   }
-  doc["geqOn"] = m.geqOn;
-  JsonArray gl = doc["gl"].to<JsonArray>(), gr = doc["gr"].to<JsonArray>();
-  for (int i = 0; i < eq::kGeqBands; i++) { gl.add(m.gl[i]); gr.add(m.gr[i]); }
-  doc["range"] = m.range; doc["fader"] = m.fader; doc["mute"] = m.mute; doc["autoHr"] = m.autoHr;
+  doc["fader"] = m.fader; doc["mute"] = m.mute; doc["autoHr"] = m.autoHr;
   doc["xb"] = m.xb; doc["xlo"] = m.xlo; doc["xhi"] = m.xhi;
   doc["mlo"] = m.mlo; doc["mhi"] = m.mhi;
   doc["mono"] = m.mono; doc["bal"] = m.bal;
   doc["bassOn"] = m.bassOn; doc["bassThr"] = m.bassThr;
-  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn; doc["outMax"] = m.outMax; doc["bassAuto"] = m.bassAuto;
+  doc["subOn"] = m.subOn; doc["agcOn"] = m.agcOn; doc["outMax"] = m.outMax;
   String s; serializeJson(doc, s);
   return s;
 }
@@ -389,7 +368,6 @@ static String statusJson() {
   doc["headroom"] = lastHeadroom;
   doc["ceiling"] = ceilingDb;
   doc["tone"] = toneName(toneActive() ? toneType : 0); doc["toneDb"] = (float)toneDb;
-  doc["ab"] = abActive();
   doc["volume"] = a2dp.get_volume();
   doc["heap"] = ESP.getFreeHeap();
   doc["heapMin"] = ESP.getMinFreeHeap();
@@ -616,7 +594,7 @@ static void handleLine(int s, String l) {
     String saved = prefs.getString((String("p") + n).c_str(), "");
     eq::Mix m;
     if (!saved.length() || !parseMix(saved.c_str(), saved.length(), m)) { reply(s, "@err empty"); return; }
-    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax; m.bassAuto = mix.bassAuto;   // ค่าของลำโพงคงเดิม
+    m.fader = mix.fader; m.mute = mix.mute; m.mono = mix.mono; m.bal = mix.bal; m.bassOn = mix.bassOn; m.bassThr = mix.bassThr; m.subOn = mix.subOn; m.agcOn = mix.agcOn; m.outMax = mix.outMax;   // ค่าของลำโพงคงเดิม
     mix = m;
     pushTargets();
     dirty = true; dirtySince = millis();
@@ -627,11 +605,6 @@ static void handleLine(int s, String l) {
     prefs.remove((String("p") + n).c_str());
     prefs.remove((String("n") + n).c_str());   // ลบชื่อช่องด้วย
     reply(s, "@ok pdel");
-  } else if (l == "!ab on" || l == "!ab off") {
-    // A/B: on = ฟังต้นฉบับ (หน้าเว็บส่งซ้ำทุก 5 วินาทีระหว่างกดค้าง) · off = กลับเป็นเสียงที่ปรับ
-    abUntil = l == "!ab on" ? millis() + 15000 : millis();
-    pushTargets();
-    reply(s, String("@ab ") + (abActive() ? "on " : "off ") + String(abMatchDb, 1));
   } else if (l.startsWith("!pname ")) {
     // ตั้งชื่อช่องบันทึก: !pname 2 ในรถ  (ว่าง = ลบชื่อ) · ไม่เกิน 48 ไบต์ ตัด | และอักขระควบคุมทิ้ง
     const int n = l.substring(7, 8).toInt();
@@ -798,7 +771,6 @@ void loop() {
     sl += '|'; sl += String(limHoldDb, 1); limHoldDb = 0;   // ลิมิตเตอร์ลดกี่ dB
     sl += '|'; sl += String(bassHoldDb, 1); bassHoldDb = 0;  // คุมเบสลดกี่ dB
     sl += '|'; sl += String(dsp.agcDb(), 1);                  // AGC ปรับความดังกี่ dB
-    sl += '|'; sl += String(dsp.bassAutoDb(), 1);             // เบสอัตโนมัติดันกี่ dB
     if (specWant) reply(specDest, sl);
     specResult = false;
     __sync_synchronize();
@@ -820,7 +792,6 @@ void loop() {
   }
   if (now - tVol > 50) { tVol = now; updateOutGain(); }
   if (rateChanged) { rateChanged = false; pushTargets(); }   // ความถี่เปลี่ยน -> คำนวณสัมประสิทธิ์ใหม่
-  { static bool abWas = false; const bool ab = abActive(); if (ab != abWas) { abWas = ab; pushTargets(); } }   // A/B เปิด/หมดเวลา
   // ใช้เวลาปัจจุบัน (ไม่ใช่ now ที่จดก่อน pollInput): เดิม dirtySince ใหม่กว่า now → ลบแล้วติดลบวนเป็นเลขมหาศาล
   // → บันทึกลงแฟลชทันทีทุกครั้งที่ได้ค่าใหม่ (ระหว่างลาก EQ เขียนแฟลชทุก 0.12 วิ ชิปหยุด ~25 ms ทุกครั้ง = เสียงแครก/ขาด)
   if (dirty && (int32_t)(millis() - dirtySince) > (int32_t)SAVE_DELAY_MS) saveNow();
