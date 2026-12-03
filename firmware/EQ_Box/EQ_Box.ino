@@ -77,6 +77,15 @@ static volatile bool dspPause = false, dspPaused = false;   // !selftest ยื�
 static volatile uint32_t dspMaxUs = 0, loopMaxUs = 0;
 static volatile uint32_t tSetUs = 0, tRecvUs = 0, tWriteUs = 0, tPushUs = 0;   // ตัวจับเวลาแยกขั้น (นานสุด อ่านแล้วรีเซ็ต)   // เวลาประมวลผลบล็อกนานสุด / ช่วงห่างรอบนานสุด (บล็อก = 2902 us) อ่านแล้วรีเซ็ต      // เพลงมาไม่ทันกลางเพลง (เติมเงียบ = เสียงแครก/ขาด) นับเฉพาะตอนมีเพลงเล่นอยู่
 static const char* bootReason = "?";    // สาเหตุที่เปิดเครื่องครั้งล่าสุด (brownout = ไฟตก)
+static volatile uint32_t dspBeat = 0;   // ตัวประมวลผลเสียงนับรอบ (ตัวเฝ้าระวังดูว่ายังเดินอยู่)
+RTC_NOINIT_ATTR static uint32_t wdMark;  // ค่าพิเศษ = รีสตาร์ทเพราะตัวประมวลผลเสียงค้าง (คงอยู่ข้ามการรีสตาร์ท)
+static const uint32_t WD_MAGIC = 0xD5B7A11Eu;
+static void dspWatch(void*) {   // เรียกทุก 1 วิ จาก esp_timer (คนละงานกับเสียงและ loop)
+  static uint32_t last = 0, still = 0;
+  const uint32_t b = dspBeat;
+  if (b == last) { if (++still >= 3) { wdMark = WD_MAGIC; esp_restart(); } } else still = 0;
+  last = b;
+}
 static volatile float limHoldDb = 0;   // ลิมิตเตอร์ลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
 static volatile float bassHoldDb = 0;  // คุมเบสลดมากสุดกี่ dB ตั้งแต่ loop อ่านครั้งก่อน
 static float ceilingDb = CEILING_DEFAULT_DB;
@@ -142,7 +151,7 @@ void dspTask(void*) {
       i2s.setAudioInfo(info);          // ให้ I2S ตรงกับความถี่ใหม่ (44.1k/48k)
     }
     if (dspPause) {   // ระหว่าง !selftest: ส่งเสียงเงียบ ทิ้งข้อมูลเพลง (บลูทูธไม่ค้าง) และไม่แตะตัวประมวลผล
-      dspPaused = true;
+      dspPaused = true; dspBeat++;
       xStreamBufferReceive(sbuf, inBuf, BLOCK_BYTES, 0);
       memset(outBuf, 0, sizeof(outBuf));
       i2s.write((uint8_t*)outBuf, BLOCK_BYTES);
@@ -223,7 +232,7 @@ void dspTask(void*) {
     uint32_t dt = micros() - t0;
     if (dt > dspMaxUs) dspMaxUs = dt;
     { static uint32_t tPrev = 0; const uint32_t now = micros(); if (tPrev) { const uint32_t g = now - tPrev; if (g > loopMaxUs) loopMaxUs = g; } tPrev = now; }
-    accUs += dt; accN++;
+    accUs += dt; accN++; dspBeat++;
     if (accN >= 64) {
       float blockUs = 1e6f * eq::kBlock / fs;
       cpuLoad = 100.0f * (accUs / accN) / blockUs;
@@ -721,6 +730,8 @@ void setup() {
     case ESP_RST_EXT: bootReason = "button"; break;        // กดปุ่ม EN
     default: bootReason = "other"; break;
   }
+  if (wdMark == WD_MAGIC) bootReason = "dsp-stall";   // รีสตาร์ทเองเพราะตัวประมวลผลเสียงค้าง
+  wdMark = 0;
   Serial.printf("\nEQ-Box start (%s), heap=%u\n", bootReason, ESP.getFreeHeap());
 
   // 1) โหลดค่าจาก NVS
@@ -744,6 +755,10 @@ void setup() {
   sbuf = xStreamBufferCreate(BLOCK_BYTES * 24, BLOCK_BYTES);   // 12 KB (~70 ms) + I2S 35 ms (วัดแล้วเพลงแทบไม่สะดุด: เหลือหน่วยความจำให้ตัวกรอง SVF)
   pushTargets();
   xTaskCreatePinnedToCore(dspTask, "dsp", 4096, nullptr, configMAX_PRIORITIES - 2, nullptr, DSP_CORE);
+  { // ตัวเฝ้าระวัง: ตรวจทุก 1 วินาที
+    const esp_timer_create_args_t a = { .callback = dspWatch, .arg = nullptr, .dispatch_method = ESP_TIMER_TASK, .name = "dspwd", .skip_unhandled_events = true };
+    esp_timer_handle_t th; if (esp_timer_create(&a, &th) == ESP_OK) esp_timer_start_periodic(th, 1000000);
+  }
   xTaskCreatePinnedToCore(specTask, "spec", 3072, nullptr, 1, nullptr, 0);
 
   // 4) บลูทูธ: ดักข้อมูลเอง (false = ไลบรารีไม่เขียน I2S เอง) + SPP สำหรับรับคำสั่ง
