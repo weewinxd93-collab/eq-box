@@ -262,9 +262,7 @@ inline void buildTargets(const Mix& m, float fs, Targets& T) {
   if (m.subOn) {   // ตัดเบสลึก 35 Hz: Butterworth ลำดับ 4 (24 dB/oct) ใช้ช่อง 0 และ 12 ที่ว่างอยู่
     P(0, HP, 35.0f, 0, 0.5412f); P(12, HP, 35.0f, 0, 1.3066f);
   }
-  P(1, LS, m.tbf, m.tb, 0.7f);
-  P(2, PK, m.tmf, m.tm, 0.7f);
-  P(3, HS, m.ttf, m.tt, 0.7f);
+  // ช่อง 1..3 (TONE เดิม) ว่างไว้: ถอดออกแล้ว หน้าเว็บแปลง TONE เก่าเป็นจุด PEQ ให้
   if (m.peqOn)
     for (int i = 0; i < m.nPeq && i < kPeqMax; i++) {
       const PeqPoint& p = m.peq[i];
