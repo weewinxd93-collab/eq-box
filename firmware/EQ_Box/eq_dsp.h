@@ -17,7 +17,8 @@ namespace eq {
 
 static const int kBlock = 128;          // เฟรมต่อบล็อก (เท่ากับ render quantum ของ Web Audio)
 static const int kPeqMax = 8;
-static const float kPeqRangeDb = 12.0f;              // แบบ EQ อนาลอก: ดึงได้ ±12 dB และเผื่อที่ว่างคงที่ 12 dB (ดันเต็มก็ไม่ชนเพดาน)
+static const float kPeqRangeDb = 18.0f;              // ลาก EQ ได้ ±18 dB
+static const float kFixedHrDb = 12.0f;               // เผื่อที่คงที่ 12 dB: ดันถึง +12 ไม่ชนเพดาน · เกิน +12 ลิมิตเตอร์ช่วยกันแตก
 static const int kGeqBands = 31;
 static const int kXover = 12;                        // ครอสโอเวอร์ 4 ช่อง (12..15): LR4 = Butterworth 2 ตัวต่อกัน
 static const int kShared = 1 + 3 + kPeqMax + 4;      // (ว่าง) + tone + PEQ + ครอสโอเวอร์ = 16
@@ -136,7 +137,7 @@ struct Mix {
   bool subOn = false;            // ตัดเบสลึก (subsonic) 35 Hz 24 dB/oct กันดอกซับขยับเกิน
   bool agcOn = false;            // ปรับความดังให้เท่ากันทุกเพลง (AGC)
   float outMax = 0;              // ระดับส่งออกสูงสุด dB (-30..0): ลดทั้งก้อนหลังลิมิตเตอร์ พีกไม่เกินค่านี้ (กันหูฟัง/มิกซ์แตก)
-  float hrDb = -kPeqRangeDb;     // ที่เผื่อคงที่ (ไม่ได้บันทึก/ไม่รับจาก JSON · sanitize บังคับ -12 · selftest ตั้ง 0 เพื่อทดสอบผ่านตรง)
+  float hrDb = -kFixedHrDb;     // ที่เผื่อคงที่ (ไม่ได้บันทึก/ไม่รับจาก JSON · sanitize บังคับ -12 · selftest ตั้ง 0 เพื่อทดสอบผ่านตรง)
   // หมายเหตุ: trim และ hpf ยังอยู่เพื่อให้อ่าน JSON เก่าได้ แต่ไม่มีผลกับเสียงแล้ว (ถอดออกจากหน้าเว็บ)
 };
 
@@ -156,7 +157,7 @@ inline void sanitize(Mix& m) {
   for (int i = 0; i < m.nPeq; i++) {
     PeqPoint& p = m.peq[i];
     if (p.t >= NTYPES) p.t = PK;
-    p.f = clampf(p.f, 20, 20000); p.g = clampf(p.g, -kPeqRangeDb, kPeqRangeDb);   // PEQ ±12 dB แบบ EQ อนาลอก
+    p.f = clampf(p.f, 20, 20000); p.g = clampf(p.g, -kPeqRangeDb, kPeqRangeDb);   // PEQ ±18 dB
     p.q = clampf(p.q, 0.3f, 10);
     if (!typeHasGain(p.t)) p.g = 0;
   }
@@ -164,7 +165,7 @@ inline void sanitize(Mix& m) {
   m.bal = clampf(m.bal, -12, 12);
   m.bassThr = clampf(m.bassThr, -30, 0);
   // แบบ EQ อนาลอก: ไม่มีระบบอัตโนมัติ (ค่าเก่าใน NVS/บันทึกเสียง ถูกปิดทั้งหมด)
-  m.autoHr = false; m.bassOn = false; m.agcOn = false; m.subOn = false; m.outMax = 0; m.hrDb = -kPeqRangeDb;
+  m.autoHr = false; m.bassOn = false; m.agcOn = false; m.subOn = false; m.outMax = 0; m.hrDb = -kFixedHrDb;
 }
 
 // ค่าเป้าหมายที่ส่งให้ DSP (คำนวณนอกเธรดเสียง)
