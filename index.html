@@ -121,6 +121,7 @@ canvas#spec{width:100%;height:220px;display:block;background:var(--panel2);borde
 #toneSeg button.on{background:var(--warn);color:#1b1e24;font-weight:700}
 #toneSeg button[data-t=off].on{background:var(--acc);color:#fff}
 .stereo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.stereo[hidden]{display:none}
 .stereo label.balctl{flex:1 1 260px;max-width:420px;grid-template-columns:64px 1fr 120px}
 .stereo label.balctl output{white-space:nowrap}
 section.specoff .lvl,section.specoff canvas#spec,section.specoff #specNote,section.specoff #specInfo,section.specoff .legend{display:none}
@@ -226,7 +227,7 @@ header .pill{max-width:46vw}
     <button id="peqAdd2" title="เพิ่มจุด PEQ (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด PEQ</button>
     <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Trim / Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button> <button id="abBtn" hidden title="กด = ฟังเสียงต้นฉบับตามที่เข้ามาจริง (ปิด EQ ทั้งหมด ไม่ปรับความดัง) · กดอีกครั้ง หรือปรับ EQ = กลับเป็นเสียงที่ปรับ">A/B ฟังต้นฉบับ</button>
     <span class="spacer"></span>
-    <button id="hrBtn" title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
+    <button id="hrBtn" hidden title="ลิมิตเตอร์: EQ ดันแล้วดังขึ้นจริง ลิมิตเตอร์กดเฉพาะพีกที่จะแตก · ลดทั้งหมด: ลดเสียงรวมเท่าที่ EQ ดันขึ้น (แบบเดิม)">กันเสียงแตก: ลิมิตเตอร์</button>
     <span id="hdr">Headroom 0.0 dB</span>
   </h2>
   <div class="presets" id="presets">
@@ -335,18 +336,18 @@ header .pill{max-width:46vw}
     <button id="monoBtn" title="รวมเสียงซ้าย+ขวาเป็นเสียงเดียว · ใช้เมื่อมีลำโพงตัวเดียว หรือวางลำโพงห่างกันกลางแจ้ง · ไม่ทำให้ดังขึ้น">Mono: ปิด</button>
     <label class="ctl balctl" title="ลากไปทางไหน ฝั่งนั้นเด่น (ลดเสียงอีกฝั่งลง ไม่เพิ่มเสียงฝั่งใด)">บาลานซ์ <input type="range" id="bal" min="-12" max="12" step="0.5" value="0"><output id="balV">กลาง</output></label>
   </div>
-  <div class="stereo bassrow" title="เปิดเพลงเบสหนักเกินระดับนี้ กล่องจะกดเฉพาะเบสลงเอง กันลำโพง/หูฟังเสียหาย (เสียงกลาง/แหลมไม่โดน)">
+  <div class="stereo bassrow" hidden title="เปิดเพลงเบสหนักเกินระดับนี้ กล่องจะกดเฉพาะเบสลงเอง กันลำโพง/หูฟังเสียหาย (เสียงกลาง/แหลมไม่โดน)">
     <button id="bassBtn">คุมเบสอัตโนมัติ: เปิด</button>
     <label class="ctl balctl">เบสดังสุด <input type="range" id="bassThr" min="-30" max="0" step="1" value="-10"><output id="bassThrV">-10 dB</output></label>
     <span class="note" id="bassGr">กดเบส 0 dB</span>
   </div>
-  <div class="stereo">
+  <div class="stereo" hidden>
     <button id="subBtn" title="ตัดเสียงต่ำกว่า 35 Hz (หูแทบไม่ได้ยิน แต่ทำให้ดอกซับขยับแรงจนเสี่ยงพัง) เบสจะแน่นขึ้น แอมป์ทำงานเบาลง">ตัดเบสลึก 35 Hz: ปิด</button>
     <button id="baBtn" hidden title="เพลงที่อัดมาเบสน้อย กล่องจะค่อย ๆ ดันเบสขึ้นให้ใกล้เพลงทั่วไป (สูงสุด +9 dB) · เพลงเบสหนักไม่ดันเพิ่ม · ช่วงเงียบไม่ดัน">เบสอัตโนมัติ: ปิด</button>
     <button id="agcBtn" title="วัดความดังเฉลี่ยของเพลง แล้วปรับให้ทุกเพลงดังใกล้เคียงกัน · เพิ่มได้ไม่เกิน +6 dB · เพลงดังโผล่มาจะลดลงเร็ว">ปรับความดังเท่ากันทุกเพลง: ปิด</button>
     <span class="note" id="agcV"></span> <span class="note" id="baV"></span>
   </div>
-  <div class="stereo" title="เสียงที่ส่งออกจากกล่องจะไม่ดังเกินระดับนี้เลย ไม่ว่าจะดัน EQ / AGC / Main เท่าไหร่ · ใช้เมื่อหูฟังหรือมิกซ์แตก: ลดลงจนหายแตก แล้วไปเพิ่มเสียงที่ปลายทางแทน">
+  <div class="stereo" hidden title="เสียงที่ส่งออกจากกล่องจะไม่ดังเกินระดับนี้เลย ไม่ว่าจะดัน EQ / AGC / Main เท่าไหร่ · ใช้เมื่อหูฟังหรือมิกซ์แตก: ลดลงจนหายแตก แล้วไปเพิ่มเสียงที่ปลายทางแทน">
     <label class="ctl balctl">ส่งออกดังสุด <input type="range" id="outMax" min="-30" max="0" step="1" value="0"><output id="outMaxV">0 dB</output></label>
   </div>
 </section>
@@ -355,7 +356,7 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9;
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9, PEQ_RANGE = 12;   // PEQ_RANGE = kPeqRangeDb
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
   const ID = [1,0,0,0,0];
@@ -432,7 +433,7 @@ const EQ = (() => {
 
   function defaults() {
     return { tone: { b: 0, m: 0, t: 0, bf: 100, mf: 1000, tf: 8000 }, trim: 0, hpfOn: false, hpf: 80, peqOn: true, peq: [],
-      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000, mono: false, bal: 0, bassOn: true, bassThr: -10, subOn: false, agcOn: false, outMax: 0, bassAuto: false };
+      geqOn: true, gl: new Array(NB).fill(0), gr: new Array(NB).fill(0), range: 12, fader: 0, mute: false, autoHr: false, xb: 7, xlo: 250, xhi: 3000, mlo: 250, mhi: 3000, mono: false, bal: 0, bassOn: false, bassThr: -10, subOn: false, agcOn: false, outMax: 0, bassAuto: false };
   }
   // ตรวจช่วงทุกฟิลด์ (ตรงกับ sanitize()/parseMix ในเฟิร์มแวร์)
   function sanitize(o) {
@@ -445,18 +446,18 @@ const EQ = (() => {
         bf: num(tone.bf, 100, 30, 300), mf: num(tone.mf, 1000, 300, 5000), tf: num(tone.tf, 8000, 2000, 16000) },
       trim: num(o.trim, 0, -12, 12), hpfOn: bool(o.hpfOn, d.hpfOn), hpf: num(o.hpf, 80, 20, 400),
       peqOn: bool(o.peqOn, d.peqOn), peq: [], geqOn: bool(o.geqOn, d.geqOn),
-      range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: bool(o.autoHr, false),
+      range: o.range === 6 ? 6 : 12, fader: num(o.fader, 0, -60, 10), mute: bool(o.mute, false), autoHr: false,
       xb: (typeof o.xb === 'number' && isFinite(o.xb)) ? (o.xb & 7) : 7,
       xlo: num(o.xlo, 250, 30, 1000), xhi: num(o.xhi, 3000, 1000, 16000), mlo: num(o.mlo, 250, 40, 2000), mhi: num(o.mhi, 3000, 500, 16000),
       mono: bool(o.mono, false), bal: num(o.bal, 0, -12, 12),   // Mono / บาลานซ์ (ลดอย่างเดียว)
-      bassOn: bool(o.bassOn, true), bassThr: num(o.bassThr, -10, -30, 0),   // คุมเบสอัตโนมัติ
-      subOn: bool(o.subOn, false), agcOn: bool(o.agcOn, false), outMax: num(o.outMax, 0, -30, 0), bassAuto: false   // (เบสอัตโนมัติถอดออกแล้ว) ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง
+      bassOn: false, bassThr: num(o.bassThr, -10, -30, 0),   // คุมเบสอัตโนมัติ
+      subOn: false, agcOn: false, outMax: 0, bassAuto: false   // แบบ EQ อนาลอก: ไม่มีระบบอัตโนมัติ   // (เบสอัตโนมัติถอดออกแล้ว) ตัดเบสลึก 35 Hz / ปรับความดังเท่ากันทุกเพลง
     };
     if (m.mhi < m.mlo * 1.5) m.mhi = m.mlo * 1.5;
     if (Array.isArray(o.peq)) for (const p of o.peq) {
       if (m.peq.length >= PEQ_MAX) break;
       if (!p || TYPES.indexOf(p.t) < 0) continue;
-      m.peq.push({ t: p.t, f: num(p.f, 1000, 20, 20000), g: hasGain(p.t) ? num(p.g, 0, -18, 18) : 0, q: num(p.q, 0.7, 0.3, 10) });
+      m.peq.push({ t: p.t, f: num(p.f, 1000, 20, 20000), g: hasGain(p.t) ? num(p.g, 0, -PEQ_RANGE, PEQ_RANGE) : 0, q: num(p.q, 0.7, 0.3, 10) });
     }
     // TONE ถอดออกจากหน้าเว็บแล้ว: ค่าเก่าที่เกนไม่ใช่ 0 → จุด PEQ ชนิดเดียวกัน (ถ้ายังมีช่องว่าง) เสียงเหมือนเดิมทุกประการ
     for (const [k, t, fk] of [['b', 'ls', 'bf'], ['m', 'pk', 'mf'], ['t', 'hs', 'tf']]) {
@@ -478,7 +479,7 @@ const EQ = (() => {
     const q7 = f32(0.7071);
     if (m.subOn) { P(0, 'hp', 35, 0, f32(0.5412)); P(12, 'hp', 35, 0, f32(1.3066)); }   // ตัดเบสลึก 35 Hz 24 dB/oct (ตรงกับ eq_dsp.h)
     if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => P(4 + i, p.t, p.f, p.g, p.q));
-    const peak = peakDb(st, cen, fs), head = (m.autoHr === true && peak > 0) ? -peak : 0;
+    const peak = peakDb(st, cen, fs), head = m.hrDb === undefined ? -PEQ_RANGE : m.hrDb;   // ที่เผื่อคงที่แบบ EQ อนาลอก
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
     const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
@@ -748,7 +749,7 @@ const EQ = (() => {
     let re = 0, im = 0; bands.forEach((b, i) => { re += T.xg[i] * b[0]; im += T.xg[i] * b[1]; });
     return 10 * Math.log10(Math.max(re * re + im * im, 1e-12));
   }
-  return { BLOCK, NB, SHARED, STAGES, PEQ_MAX, GEQ_F, TYPES, coef, respAt, peakDb, defaults, sanitize, buildTargets, Proc, hasGain, isId, xoverDb };
+  return { BLOCK, NB, SHARED, STAGES, PEQ_MAX, PEQ_RANGE, GEQ_F, TYPES, coef, respAt, peakDb, defaults, sanitize, buildTargets, Proc, hasGain, isId, xoverDb };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;
 </script>
@@ -1254,12 +1255,11 @@ function draw() {
     ctx.fillStyle = PEQ_COL[i]; ctx.beginPath(); ctx.arc(x, y, i === dragIdx ? 9 : 7, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(i + 1, x, y + 3.5);
   });
-  const allDown = mix.autoHr === true;
-  $('hrBtn').textContent = 'กันเสียงแตก: ' + (allDown ? 'ลดทั้งหมด' : 'ลิมิตเตอร์');
-  $('hdr').textContent = allDown ? 'Headroom ' + T.headroomDb.toFixed(1) + ' dB'
-    : (T.peakDb > 6 ? '⚠ EQ ดันรวม +' + T.peakDb.toFixed(1) + ' dB เกิน +6 · เสียงอาจวูบตามจังหวะเบส ลองลด EQ ลง'
-      : T.peakDb > 0.05 ? 'EQ ดันสูงสุด +' + T.peakDb.toFixed(1) + ' dB · ลิมิตเตอร์คุมพีก' : 'Headroom 0.0 dB');
-  $('hdr').style.color = !allDown && T.peakDb > 6 ? css('--bad') : !allDown && T.peakDb > 3 ? css('--warn') : '';
+  // แบบ EQ อนาลอก: เผื่อที่คงที่ 12 dB · จุด EQ ซ้อนกันจนรวมเกิน +12 เท่านั้นที่ลิมิตเตอร์ต้องช่วย
+  const over = T.peakDb > EQ.PEQ_RANGE + 0.05;
+  $('hdr').textContent = over ? '⚠ EQ รวม +' + T.peakDb.toFixed(1) + ' dB เกิน +' + EQ.PEQ_RANGE + ' (จุดซ้อนกัน) · ลิมิตเตอร์กันแตก'
+    : 'เผื่อที่ ' + EQ.PEQ_RANGE + ' dB · EQ ดันสูงสุด ' + (T.peakDb > 0.05 ? '+' + T.peakDb.toFixed(1) : '0') + ' dB';
+  $('hdr').style.color = over ? css('--warn') : '';
   ['b', 'm', 't'].forEach(k => $('t' + k + 'V').classList.toggle('toneHot', mix.tone[k] > 6));   // TONE ดันเกิน +6 = แดง
 }
 function hit(e) {
@@ -1273,7 +1273,7 @@ cv.addEventListener('pointermove', e => {
   if (dragIdx < 0) return;
   const r = cv.getBoundingClientRect(), g = geom(), p = mix.peq[dragIdx];
   p.f = Math.round(Math.min(20000, Math.max(20, fOf(e.clientX - r.left, g))));
-  if (EQ.hasGain(p.t)) p.g = Math.round(Math.min(18, Math.max(-18, dbOf(e.clientY - r.top, g))) * 2) / 2;
+  if (EQ.hasGain(p.t)) p.g = Math.round(Math.min(EQ.PEQ_RANGE, Math.max(-EQ.PEQ_RANGE, dbOf(e.clientY - r.top, g))) * 2) / 2;
   renderPeq(); changed();
 });
 cv.addEventListener('pointerup', () => { dragIdx = -1; draw(); });
@@ -1637,7 +1637,7 @@ function renderPeq() {
         <button class="del" title="ลบจุดนี้">✕</button></div>
         <div class="peq-ctl">
         <div class="f"><span>ความถี่ (Hz)</span><input type="range" min="0" max="1000" data-k="f"><input type="number" min="20" max="20000" step="1" data-k="fn"></div>
-        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-18" max="18" step="0.5" data-k="g"><input type="number" min="-18" max="18" step="0.5" data-k="gn"></div>
+        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-12" max="12" step="0.5" data-k="g"><input type="number" min="-12" max="12" step="0.5" data-k="gn"></div>
         <div class="f"><span class="ql">ความกว้าง (Q)</span><input type="range" min="0" max="1000" data-k="q" title="ลากซ้าย = กว้าง · ลากขวา = แคบ"><span class="qv"></span></div>
         </div>`;
       const q = s => row.querySelector(s);
@@ -1654,7 +1654,7 @@ function renderPeq() {
       q('[data-k=f]').oninput = e => { mix.peq[i].f = Math.round(logVal(e.target.value / 1000, 20, 20000)); renderPeq(); changed(); };
       q('[data-k=fn]').onchange = e => { mix.peq[i].f = Math.min(20000, Math.max(20, Number(e.target.value) || 1000)); renderPeq(); changed(); };
       q('[data-k=g]').oninput = e => { mix.peq[i].g = Number(e.target.value); renderPeq(); changed(); };
-      q('[data-k=gn]').onchange = e => { mix.peq[i].g = Math.min(18, Math.max(-18, Number(e.target.value) || 0)); renderPeq(); changed(); };
+      q('[data-k=gn]').onchange = e => { mix.peq[i].g = Math.min(EQ.PEQ_RANGE, Math.max(-EQ.PEQ_RANGE, Number(e.target.value) || 0)); renderPeq(); changed(); };
       q('[data-k=q]').oninput = e => { const p = mix.peq[i], [lo, hi, d] = qRange(p.t); p.q = Math.round(tfVal(e.target.value / 1000, lo, hi, d) * 100) / 100; renderPeq(); changed(); };
       q('.del').onclick = () => { mix.peq.splice(i, 1); selPeq = Math.max(0, i - 1); list.innerHTML = ''; renderPeq(); changed(); };
       list.appendChild(row);
@@ -1696,7 +1696,7 @@ function addPeq(f, g) {
   if (!mix.peqOn) mix.peqOn = true;
   // จุดแรก = เบส, ถัดไป = กลาง, แหลม แล้วค่อยเติมช่องว่างระหว่างกลาง
   if (f === undefined) { const used = mix.peq.map(p => p.f), cand = [100, 1000, 8000, 250, 3000, 60, 500, 12000]; f = cand.find(c => used.indexOf(c) < 0) || 1000; }
-  const np = { t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(18, Math.max(-18, g)) * 2) / 2, q: 1 };
+  const np = { t: 'pk', f: Math.round(Math.min(20000, Math.max(20, f))), g: g === undefined ? 0 : Math.round(Math.min(EQ.PEQ_RANGE, Math.max(-EQ.PEQ_RANGE, g)) * 2) / 2, q: 1 };
   mix.peq.push(np);
   mix.peq.sort((a, b) => a.f - b.f);   // เรียงหมายเลขจากเบส → กลาง → แหลม
   selPeq = mix.peq.indexOf(np);        // เลือกจุดที่เพิ่งเพิ่ม
