@@ -535,6 +535,19 @@ class Processor {
       out[2 * i] = (int16_t)lrintf(l); out[2 * i + 1] = (int16_t)lrintf(r);
     }
   }
+  // แปลงเป็น int32 ส่ง DAC 32 บิต: ลดเสียง (เผื่อที่ 12 dB / Main / EQ ตัด) แล้วรายละเอียดเบา ๆ ไม่ถูกปัดเศษหยาบแบบ 16 บิต
+  void toInt32(const float* L, const float* R, int32_t* out) const {
+    const float full = 2147483520.0f;            // float ที่ใหญ่สุดที่ยังน้อยกว่า 2^31
+    const float lim = limit_ * full;
+    for (int i = 0; i < kBlock; i++) {
+      float l = L[i] * 2147483648.0f, r = R[i] * 2147483648.0f;
+      if (!(l == l)) l = 0;  // NaN
+      if (!(r == r)) r = 0;
+      l = l > lim ? lim : (l < -lim ? -lim : l);
+      r = r > lim ? lim : (r < -lim ? -lim : r);
+      out[2 * i] = (int32_t)l; out[2 * i + 1] = (int32_t)r;
+    }
+  }
   static void fromInt16(const int16_t* in, float* L, float* R) {
     for (int i = 0; i < kBlock; i++) { L[i] = in[2 * i] * (1.0f / 32768.0f); R[i] = in[2 * i + 1] * (1.0f / 32768.0f); }
   }
