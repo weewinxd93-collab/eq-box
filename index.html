@@ -1336,8 +1336,8 @@ function specFrame(now) {
   const step = (cur, tgt) => { for (let i = 0; i < EQ.NB; i++) { const e = tgt[i] - cur[i]; if (Math.abs(e) > 0.05) moving = true; cur[i] += e * (e > 0 ? up : down); } };
   if (specIn && tgtIn) { step(specIn, tgtIn); step(specOut, tgtOut); }
   drawSpec();
-  // ข้อมูลหยุดมาเกิน 1.5 วินาที: ค่อย ๆ ลดลงจนเงียบ
-  if (tgtIn && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; if (limShow < 0) { limShow = Math.min(0, limShow + 0.5); drawGr(); } }
+  // ข้อมูลหยุดมาเกิน 1.5 วินาที: ค่อย ๆ ลดลงจนเงียบ · ยกเว้นระหว่างลาก EQ (หยุดกราฟเอง) = ค้างภาพล่าสุดไว้ ไม่ตก
+  if (tgtIn && !specPaused && now - specLast > 1500) { tgtIn = tgtIn.map(v => Math.max(-99, v - 2)); tgtOut = tgtOut.map(v => Math.max(-99, v - 2)); moving = true; if (limShow < 0) { limShow = Math.min(0, limShow + 0.5); drawGr(); } }
   specAnim = moving || now - specLast < 2000 ? requestAnimationFrame(specFrame) : 0;
 }
 // ปุ่มเปิด/ปิดกราฟสัญญาณ (จำค่าไว้ในเครื่อง)
@@ -1424,7 +1424,8 @@ function dragStart() {
 function dragEnd() {
   if (!specPaused) return;
   clearTimeout(specResumeT);
-  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; if (link.port && specOn) request('!spec on', '@ok spec'); }, 600);
+  // กลับมาทำงานต่อ: นับเวลาใหม่ (ไม่ให้ภาพที่ค้างไว้ตกระหว่างรอข้อมูลชุดแรก)
+  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; specLast = performance.now(); if (link.port && specOn) request('!spec on', '@ok spec'); }, 600);
 }
 document.addEventListener('pointerup', () => dragEnd(), true);
 document.addEventListener('pointercancel', () => dragEnd(), true);
