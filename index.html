@@ -356,7 +356,7 @@ header .pill{max-width:46vw}
 <!-- แกน DSP: ต้องตรงกับ EQ_Box/eq_dsp.h ทุกสูตร (tools/test ดึงสคริปต์นี้ไปเทียบอัตโนมัติ) -->
 <script id="dsp-core">
 const EQ = (() => {
-  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9, PEQ_RANGE = 12;   // PEQ_RANGE = kPeqRangeDb
+  const BLOCK = 128, PEQ_MAX = 8, NB = 31, XOVER = 12, SHARED = 16, STAGES = SHARED, SMOOTH = 0.020, GLIDE = 0.120, BA_TARGET = -6, BA_MAX = 9, PEQ_RANGE = 18, FIXED_HR = 12;   // = kPeqRangeDb / kFixedHrDb
   const GEQ_F = [20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
   const TYPES = ['pk','ls','hs','hp','lp','nt','bp'];
   const ID = [1,0,0,0,0];
@@ -479,7 +479,7 @@ const EQ = (() => {
     const q7 = f32(0.7071);
     if (m.subOn) { P(0, 'hp', 35, 0, f32(0.5412)); P(12, 'hp', 35, 0, f32(1.3066)); }   // ตัดเบสลึก 35 Hz 24 dB/oct (ตรงกับ eq_dsp.h)
     if (m.peqOn) m.peq.slice(0, PEQ_MAX).forEach((p, i) => P(4 + i, p.t, p.f, p.g, p.q));
-    const peak = peakDb(st, cen, fs), head = m.hrDb === undefined ? -PEQ_RANGE : m.hrDb;   // ที่เผื่อคงที่แบบ EQ อนาลอก
+    const peak = peakDb(st, cen, fs), head = m.hrDb === undefined ? -FIXED_HR : m.hrDb;   // ที่เผื่อคงที่แบบ EQ อนาลอก
     // ครอสโอเวอร์แบบขนาน (ตรงกับ eq_dsp.h): 0 LP เบส, 1 HP กลาง, 2 LP กลาง, 3 HP แหลม แต่ละตัวใช้ 2 ครั้ง (LR4)
     const xc = [coef('lp', m.xlo, 0, q7, fs), coef('hp', m.mlo, 0, q7, fs), coef('lp', m.mhi, 0, q7, fs), coef('hp', m.xhi, 0, q7, fs)];
     const xg = [0, 1, 2].map(i => (m.xb >> i) & 1 ? 1 : 0);
@@ -749,7 +749,7 @@ const EQ = (() => {
     let re = 0, im = 0; bands.forEach((b, i) => { re += T.xg[i] * b[0]; im += T.xg[i] * b[1]; });
     return 10 * Math.log10(Math.max(re * re + im * im, 1e-12));
   }
-  return { BLOCK, NB, SHARED, STAGES, PEQ_MAX, PEQ_RANGE, GEQ_F, TYPES, coef, respAt, peakDb, defaults, sanitize, buildTargets, Proc, hasGain, isId, xoverDb };
+  return { BLOCK, NB, SHARED, STAGES, PEQ_MAX, PEQ_RANGE, FIXED_HR, GEQ_F, TYPES, coef, respAt, peakDb, defaults, sanitize, buildTargets, Proc, hasGain, isId, xoverDb };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;
 </script>
@@ -1255,10 +1255,10 @@ function draw() {
     ctx.fillStyle = PEQ_COL[i]; ctx.beginPath(); ctx.arc(x, y, i === dragIdx ? 9 : 7, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(i + 1, x, y + 3.5);
   });
-  // แบบ EQ อนาลอก: เผื่อที่คงที่ 12 dB · จุด EQ ซ้อนกันจนรวมเกิน +12 เท่านั้นที่ลิมิตเตอร์ต้องช่วย
-  const over = T.peakDb > EQ.PEQ_RANGE + 0.05;
-  $('hdr').textContent = over ? '⚠ EQ รวม +' + T.peakDb.toFixed(1) + ' dB เกิน +' + EQ.PEQ_RANGE + ' (จุดซ้อนกัน) · ลิมิตเตอร์กันแตก'
-    : 'เผื่อที่ ' + EQ.PEQ_RANGE + ' dB · EQ ดันสูงสุด ' + (T.peakDb > 0.05 ? '+' + T.peakDb.toFixed(1) : '0') + ' dB';
+  // เผื่อที่คงที่ 12 dB · ลาก EQ ได้ ±18: ส่วนที่รวมเกิน +12 ลิมิตเตอร์ช่วยกันแตก
+  const over = T.peakDb > EQ.FIXED_HR + 0.05;
+  $('hdr').textContent = over ? 'EQ ดันสูงสุด +' + T.peakDb.toFixed(1) + ' dB เกินที่เผื่อ ' + EQ.FIXED_HR + ' dB · ลิมิตเตอร์ช่วยกันแตก'
+    : 'เผื่อที่ ' + EQ.FIXED_HR + ' dB · EQ ดันสูงสุด ' + (T.peakDb > 0.05 ? '+' + T.peakDb.toFixed(1) : '0') + ' dB';
   $('hdr').style.color = over ? css('--warn') : '';
   ['b', 'm', 't'].forEach(k => $('t' + k + 'V').classList.toggle('toneHot', mix.tone[k] > 6));   // TONE ดันเกิน +6 = แดง
 }
@@ -1637,7 +1637,7 @@ function renderPeq() {
         <button class="del" title="ลบจุดนี้">✕</button></div>
         <div class="peq-ctl">
         <div class="f"><span>ความถี่ (Hz)</span><input type="range" min="0" max="1000" data-k="f"><input type="number" min="20" max="20000" step="1" data-k="fn"></div>
-        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-12" max="12" step="0.5" data-k="g"><input type="number" min="-12" max="12" step="0.5" data-k="gn"></div>
+        <div class="f"><span class="gl">เกน (dB)</span><input type="range" min="-18" max="18" step="0.5" data-k="g"><input type="number" min="-18" max="18" step="0.5" data-k="gn"></div>
         <div class="f"><span class="ql">ความกว้าง (Q)</span><input type="range" min="0" max="1000" data-k="q" title="ลากซ้าย = กว้าง · ลากขวา = แคบ"><span class="qv"></span></div>
         </div>`;
       const q = s => row.querySelector(s);
