@@ -58,7 +58,10 @@ extern "C" bool bleInUse(void) { return true; }
 
 // ---------------- ออบเจ็กต์ ----------------
 I2SStream i2s;
-BluetoothA2DPSink a2dp(i2s);
+// ไลบรารีบลูทูธต้องไม่แตะ I2S เอง: ถ้าผูกกับ i2s ตอนมือถือต่อมันจะบังคับ DAC กลับเป็น 16 บิต และหยุด/เริ่ม I2S ตามปุ่มเล่น/หยุด
+// (ชนกับที่ DSP ส่ง 32 บิต → เสียงเพี้ยน/ล่ม) · ตัวนี้ไม่ทำอะไรเลย กล่องคุม I2S เองทั้งหมด (ความถี่ผ่าน onRate → dspTask)
+BluetoothA2DPOutputPrint a2dpOut;
+BluetoothA2DPSink a2dp(a2dpOut);
 Preferences prefs;
 
 static eq::Processor dsp;
@@ -105,7 +108,8 @@ static const char* toneName(uint8_t t) { return t == 1 ? "pink" : t == 2 ? "swee
 static bool toneActive() { return toneType != 0 && (int32_t)(toneUntil - millis()) > 0; }
 
 
-static const size_t BLOCK_BYTES = eq::kBlock * 4;  // 128 เฟรม * 2 ช่อง * 16 บิต
+static const size_t BLOCK_BYTES = eq::kBlock * 4;  // 128 เฟรม * 2 ช่อง * 16 บิต (เพลงจากบลูทูธ)
+static const size_t OUT_BYTES = eq::kBlock * 8;    // 128 เฟรม * 2 ช่อง * 32 บิต (ส่ง DAC)
 
 // ---- สเปกตรัม (แสดงสัญญาณเข้า/ออกบนหน้าเว็บ) ----
 // DSP เขียนตัวอย่าง mono ลง specRe (เข้า) / specIm (ออก) จนครบ N แล้วตั้ง specFull
@@ -136,7 +140,7 @@ void onRate(uint16_t rate) {
 }
 
 void dspTask(void*) {
-  static int16_t inBuf[eq::kBlock * 2], outBuf[eq::kBlock * 2];
+  static int16_t inBuf[eq::kBlock * 2]; static int32_t outBuf[eq::kBlock * 2];   // ส่งออก 32 บิต
   static float L[eq::kBlock], R[eq::kBlock];
   uint32_t fs = sampleRate;
   dsp.reset(fs);
@@ -147,14 +151,14 @@ void dspTask(void*) {
   for (;;) {
     if (fs != sampleRate) {
       fs = sampleRate; dsp.reset(fs);
-      AudioInfo info(fs, 2, 16);
+      AudioInfo info(fs, 2, 32);
       i2s.setAudioInfo(info);          // ให้ I2S ตรงกับความถี่ใหม่ (44.1k/48k)
     }
     if (dspPause) {   // ระหว่าง !selftest: ส่งเสียงเงียบ ทิ้งข้อมูลเพลง (บลูทูธไม่ค้าง) และไม่แตะตัวประมวลผล
       dspPaused = true; dspBeat++;
       xStreamBufferReceive(sbuf, inBuf, BLOCK_BYTES, 0);
       memset(outBuf, 0, sizeof(outBuf));
-      i2s.write((uint8_t*)outBuf, BLOCK_BYTES);
+      i2s.write((uint8_t*)outBuf, OUT_BYTES);
       continue;
     }
     dspPaused = false;
@@ -228,7 +232,7 @@ void dspTask(void*) {
       if (base + eq::kBlock >= spec::N) { specFill = 0; __sync_synchronize(); specFull = true; }
       else specFill = base + eq::kBlock;
     }
-    dsp.toInt16(L, R, outBuf);
+    dsp.toInt32(L, R, outBuf);
     uint32_t dt = micros() - t0;
     if (dt > dspMaxUs) dspMaxUs = dt;
     { static uint32_t tPrev = 0; const uint32_t now = micros(); if (tPrev) { const uint32_t g = now - tPrev; if (g > loopMaxUs) loopMaxUs = g; } tPrev = now; }
@@ -239,7 +243,7 @@ void dspTask(void*) {
       activeStages = dsp.activeStages();
       accUs = 0; accN = 0;
     }
-    { const uint32_t a = micros(); i2s.write((uint8_t*)outBuf, BLOCK_BYTES); const uint32_t d = micros() - a; if (d > tWriteUs) tWriteUs = d; }   // บล็อกจน DMA ว่าง = จังหวะเวลาจริง
+    { const uint32_t a = micros(); i2s.write((uint8_t*)outBuf, OUT_BYTES); const uint32_t d = micros() - a; if (d > tWriteUs) tWriteUs = d; }   // บล็อกจน DMA ว่าง = จังหวะเวลาจริง
   }
 }
 
@@ -747,8 +751,8 @@ void setup() {
   // 2) I2S ไป PCM5102 (ไม่มี Wi-Fi แล้ว RAM พอ กลับไปใช้บัฟเฟอร์ขนาดเดิม)
   auto cfg = i2s.defaultConfig(TX_MODE);
   cfg.pin_bck = PIN_BCK; cfg.pin_ws = PIN_LCK; cfg.pin_data = PIN_DIN;
-  cfg.sample_rate = 44100; cfg.channels = 2; cfg.bits_per_sample = 16;
-  cfg.buffer_count = 10; cfg.buffer_size = 256;  // เฟรม: 10 KB (~58 ms) ทนการเขียนแฟลชครั้งเดียว (~25–30 ms ชิปหยุด) ได้โดยเสียงไม่ขาด
+  cfg.sample_rate = 44100; cfg.channels = 2; cfg.bits_per_sample = 32;   // DAC 32 บิต (PCM5102 รับได้)
+  cfg.buffer_count = 8; cfg.buffer_size = 256;   // เฟรม: 16 KB (32 บิต) ~46 ms ทนการเขียนแฟลชครั้งเดียว (~25–30 ms ชิปหยุด) ได้โดยเสียงไม่ขาด
   i2s.begin(cfg);
 
   // 3) DSP บน core 1
