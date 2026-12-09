@@ -1240,6 +1240,7 @@ function draw() {
     ctx.textAlign = 'right'; ctx.fillText((db > 0 ? '+' : '') + db, g.padL - 4, y + 3);
   }
   const T = EQ.buildTargets(mix, 44100), N = Math.max(200, Math.round(g.w));
+  predictSpecOut(T);   // ระหว่างลาก: เส้นเขียวขยับตาม EQ ทันที
   const L = [], R = [];
   for (let i = 0; i < N; i++) { const f = logVal(i / (N - 1), 20, 20000), v = EQ.respAt(T.st, f, 44100), x = EQ.xoverDb(T, f, 44100); L.push(v.l + x); R.push(v.r + x); }
   const curve = (arr, col, w) => {
@@ -1416,16 +1417,30 @@ let drawPending = false;
 let saveLocalT = 0;
 // ระหว่างลาก (มือถือต่อบลูทูธ): หยุดกราฟสัญญาณชั่วคราว ให้วิทยุบลูทูธของมือถือว่างพอส่งเพลง · ปล่อยนิ้ว 0.6 วิแล้วเปิดกลับเอง
 var specPaused = false, specResumeT = 0;   // var: disconnectBox อาจถูกเรียกก่อนบรรทัดนี้ทำงาน
+// ระหว่างลาก: เส้นเขียวคำนวณในหน้าเว็บ = เส้นเทาที่ค้างไว้ + เส้น EQ ปัจจุบัน + ส่วนต่างที่วัดได้ตอนเริ่มลาก (เกนรวม ฯลฯ)
+var holdBase = null;
+function eqBandDb(T) {
+  return EQ.GEQ_F.map(f => { const v = EQ.respAt(T.st, f, 44100); return (v.l + v.r) / 2 + EQ.xoverDb(T, f, 44100); });
+}
+function predictSpecOut(T) {
+  if (!specPaused || !holdBase || !tgtIn) return;
+  const e = eqBandDb(T);
+  tgtOut = tgtIn.map((v, i) => Math.max(-99, v + e[i] + holdBase[i]));
+  if (!specAnim) { specT0 = performance.now(); specAnim = requestAnimationFrame(specFrame); }
+}
 function dragStart() {
   if (link.kind !== 'ble' || !link.port || !specOn) return;
   clearTimeout(specResumeT); specResumeT = 0;
-  if (!specPaused) { specPaused = true; request('!spec off', '@ok spec'); }
+  if (!specPaused) {
+    specPaused = true; request('!spec off', '@ok spec');
+    if (tgtIn && tgtOut) { const e = eqBandDb(EQ.buildTargets(mix, 44100)); holdBase = tgtOut.map((o, i) => o - tgtIn[i] - e[i]); }
+  }
 }
 function dragEnd() {
   if (!specPaused) return;
   clearTimeout(specResumeT);
   // กลับมาทำงานต่อ: นับเวลาใหม่ (ไม่ให้ภาพที่ค้างไว้ตกระหว่างรอข้อมูลชุดแรก)
-  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; specLast = performance.now(); if (link.port && specOn) request('!spec on', '@ok spec'); }, 600);
+  specResumeT = setTimeout(() => { specResumeT = 0; specPaused = false; holdBase = null; specLast = performance.now(); if (link.port && specOn) request('!spec on', '@ok spec'); }, 600);
 }
 document.addEventListener('pointerup', () => dragEnd(), true);
 document.addEventListener('pointercancel', () => dragEnd(), true);
