@@ -76,7 +76,13 @@ section,.pagehead,.presetbox{position:relative}
 .tip .howto{margin:8px 0 0}
 section.locked .tip,section.locked .tip *{color:var(--text)!important}
 section.locked .tip .note{color:var(--dim)!important}
-.lead{margin:8px 0 0;font-size:15px}
+/* ระยะหัวข้อ: ⓘ ห่างจากชื่อเท่ากันทุกที่ · หัวข้อห่างจากเนื้อหาด้านล่างเท่ากัน (แทนคำอธิบายที่ย้ายเข้า ⓘ) */
+section>h2,.pagehead h2,.presetbox h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
+section>h2 .ibtn,.pagehead h2 .ibtn,.presetbox h3 .ibtn{margin-left:2px}
+section>h2{margin-bottom:14px}
+.presetbox h3{margin:0 0 14px}
+.pagehead{margin-bottom:2px}
+.lead{margin:-4px 0 0;font-size:15px}
 body.connected #boxPanel .lead{display:none}
 /* แถบเตือน */
 .warnbar{display:none;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;font-weight:700;font-size:14px}
@@ -198,7 +204,7 @@ canvas#resp{position:relative;width:100%;height:290px;display:block;background:t
 
 /* ---------- เสียงที่บันทึก ---------- */
 .presetbox{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
-.presetbox h3{margin:0;font-size:16px;font-weight:800}
+.presetbox h3{margin:0 0 14px;font-size:16px;font-weight:800}
 .presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:10px;margin:0}
 .presets>.note:first-child{display:none}
 #presetNote{grid-column:1/-1}
