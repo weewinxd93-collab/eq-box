@@ -144,12 +144,24 @@ section.specoff .lvl,section.specoff canvas#spec,section.specoff #specNote,secti
 .vfader .vf-thumb::after{content:"";position:absolute;left:10px;right:10px;top:10px;height:2px;background:var(--acc)}
 .vfader.drag .vf-thumb{cursor:grabbing;background:var(--acc)}
 .vfader:focus-visible .vf-thumb{box-shadow:0 0 0 3px var(--acc)}
-.mside{display:grid;gap:10px;align-content:start}
-#mute{min-height:58px;font-size:18px;font-weight:800;border-radius:16px}
+/* ข้างเฟดเดอร์: ช่องสี่เหลี่ยม 2×2 (ปิดเสียง · กันเสียงแตก · ดันได้สูงสุด · รีเซ็ต) กระชับ ไม่เรียงยาว */
+.mside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:10px;align-content:stretch}
+.mside>*{min-height:104px;margin:0;border-radius:16px;display:flex;flex-direction:column;justify-content:space-between;padding:10px 12px;min-width:0}
+#mute{align-items:center;justify-content:center;gap:4px;font-size:15px;font-weight:800}
+#mute .ti{font-size:26px;line-height:1}
+#mute.on .ti::after{content:""}
+#resetAll{align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.35}
+#resetAll::before{content:"↺";display:block;font-size:24px;line-height:1;margin-bottom:4px;color:var(--dim)}
+.grbox .grrow{display:flex;flex-direction:column-reverse;align-items:stretch;gap:6px}
+.grbox #grTxt{font-size:20px;font-weight:800;text-align:left}
+.ceilbox .cs{grid-template-columns:30px minmax(0,1fr) 30px!important;gap:4px!important}
+.ceilbox .cs button{min-height:30px!important;padding:0!important;font-size:16px!important;border-radius:9px}
+.ceilbox .cs b{min-width:0!important;font-size:16px!important}
+.mside .cl{font-size:12.5px;color:var(--dim);font-weight:600}
 button.mute.on{background:var(--bad);border-color:var(--bad);color:#fff}
 #resetAll{font-size:13px;color:var(--dim)}
 #resetAll.arm{background:var(--warn);color:#1b1e24;font-weight:700}
-.grbox,.ceilbox{display:grid;gap:4px;padding:9px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+.grbox,.ceilbox{display:grid;gap:4px;align-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:16px;background:var(--panel2)}
 .grbox .cl,.ceilbox .cl{font-size:12.5px;color:var(--dim)}
 .grrow{display:grid;grid-template-columns:1fr 64px;gap:6px;align-items:center}
 .grbar{position:relative;height:10px;border-radius:5px;background:var(--panel3);overflow:hidden}
@@ -365,14 +377,14 @@ input[type=range].rdrag{accent-color:var(--accR)}
         <span class="big" id="faderV"></span>
       </div>
       <div class="mside">
-        <button id="mute" class="mute">🔇 ปิดเสียง (Mute)</button>
-        <div class="grbox" title="ลิมิตเตอร์กำลังกดเสียงลงกี่ dB · 0 = ไม่ได้กด">
-          <span class="cl">ตัวกันเสียงแตก (ลิมิตเตอร์) กดลง</span>
+        <button id="mute" class="mute" title="ปิดเสียงทันที · กดได้เสมอแม้ล็อกอยู่"><span class="ti">🔇</span><span>ปิดเสียง</span></button>
+        <div class="grbox" title="ตัวกันเสียงแตก (ลิมิตเตอร์) กำลังกดเสียงลงกี่ dB · 0 = ไม่ได้กด">
+          <span class="cl">กันเสียงแตก</span>
           <div class="grrow"><div class="grbar"><div id="grFill"></div></div><b id="grTxt">0 dB</b></div>
           <span class="cn" id="grNote"></span>
         </div>
-        <div class="ceilbox" title="ความดังรวมดันขึ้นได้ไม่เกินค่านี้ · กด + แล้วเสียงไม่ดังขึ้นเอง">
-          <span class="cl">ดันได้สูงสุด (เพดาน)</span>
+        <div class="ceilbox" title="ดันได้สูงสุด (เพดาน): ความดังรวมดันขึ้นได้ไม่เกินค่านี้ · กด + แล้วเสียงไม่ดังขึ้นเอง">
+          <span class="cl">ดันได้สูงสุด</span>
           <div class="cs"><button id="ceilDn" aria-label="ลดเพดาน">−</button><b id="ceilV">—</b><button id="ceilUp" aria-label="เพิ่มเพดาน">+</button></div>
           <span class="cn" id="ceilNote"></span>
         </div>
