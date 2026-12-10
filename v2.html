@@ -180,10 +180,13 @@ canvas#resp{position:relative;width:100%;height:290px;display:block;background:t
 .eqtip{margin:10px 0 0}
 
 /* ---------- เสียงที่บันทึก ---------- */
-.presets{display:grid;gap:10px;margin:0}
+.presetbox{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.presetbox h3{margin:0;font-size:16px;font-weight:800}
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:10px;margin:0}
 .presets>.note:first-child{display:none}
+#presetNote{grid-column:1/-1}
 .pslot{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:stretch;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel2)}
-.pslot button{border:0;border-radius:0;background:transparent;min-height:56px}
+.pslot button{border:0;border-radius:0;background:transparent;min-height:52px}
 .pslot .pload{text-align:left;padding:8px 16px;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pslot .pload::before{content:"▶  ";color:var(--acc)}
 .pslot .pload.has{color:var(--text);font-weight:800}
@@ -281,7 +284,6 @@ input[type=range].rdrag{accent-color:var(--accR)}
 <nav class="tabs" id="tabs" aria-label="เมนู">
   <button data-tab="home" class="on"><span class="ic">🏠</span><span>หน้าหลัก</span></button>
   <button data-tab="eq"><span class="ic">🎚️</span><span>ปรับเสียง</span></button>
-  <button data-tab="presets"><span class="ic">💾</span><span>เสียงที่บันทึก</span></button>
   <button data-tab="test"><span class="ic">🔊</span><span>ทดสอบลำโพง</span><span class="dot"></span></button>
 </nav>
 
@@ -380,6 +382,7 @@ input[type=range].rdrag{accent-color:var(--accR)}
     <li><span>กด <b>🔒 ล็อกอยู่</b> ให้เป็น 🔓 ปรับได้ ก่อน (กันมือไปโดน)</span></li>
     <li><span>กด <b>"+ เพิ่มจุด"</b> หรือแตะสองครั้งบนกราฟตรงย่านที่อยากปรับ · ซ้าย = เบส · กลาง = เสียงร้อง · ขวา = แหลม</span></li>
     <li><span><b>ลากจุดขึ้น</b> = ดังขึ้น · <b>ลากลง</b> = เบาลง · ลากซ้ายขวา = เปลี่ยนย่าน · ปรับละเอียดได้ที่ช่องด้านล่างกราฟ</span></li>
+    <li><span>ได้เสียงที่ชอบแล้ว กด <b>"บันทึก"</b> ที่ช่องด้านล่างสุด · ครั้งหน้า <b>กดชื่อช่อง</b> เพื่อเรียกกลับมา</span></li>
   </ol>
   <section class="eqcard">
     <h2>EQ
@@ -400,21 +403,10 @@ input[type=range].rdrag{accent-color:var(--accR)}
     </div>
     <div class="respwrap"><canvas id="resp"></canvas></div>
     <div id="peqList"></div>
-    <div class="note eqtip">คอม: หมุนล้อเมาส์บนจุด = เปลี่ยนความกว้าง · ปรับเสร็จแล้วอย่าลืมบันทึกในแท็บ 💾 เสียงที่บันทึก</div>
-  </section>
-</div>
-
-<!-- ===== แท็บ 3: เสียงที่บันทึก ===== -->
-<div class="tab" data-tab="presets" hidden>
-  <div class="pagehead"><h2>เสียงที่บันทึก</h2><p>เก็บค่าที่ปรับไว้ได้ 3 ชุด เช่น "งานกลางแจ้ง" "ในบ้าน" แล้วกดเรียกใช้ได้ทันที</p></div>
-  <ol class="howto">
-    <li><span>ปรับเสียงให้ถูกใจในแท็บ <b>🎚️ ปรับเสียง</b> ก่อน</span></li>
-    <li><span>กด <b>"บันทึก"</b> ที่ช่องที่ต้องการ (กด 2 ครั้งเพื่อยืนยัน) · กด <b>✎</b> เพื่อตั้งชื่อ</span></li>
-    <li><span>ครั้งหน้า <b>กดชื่อช่อง</b> เพื่อเรียกเสียงนั้นกลับมา (ความดังรวมไม่เปลี่ยน)</span></li>
-  </ol>
-  <section class="presetcard">
-    <h2>ช่องบันทึก</h2>
-    <p class="sub">บันทึกไว้ในกล่อง ปิดเครื่องแล้วก็ยังอยู่</p>
+    <div class="note eqtip">คอม: หมุนล้อเมาส์บนจุด = เปลี่ยนความกว้าง</div>
+    <div class="presetbox">
+    <h3>💾 เสียงที่บันทึก</h3>
+    <p class="sub">กดชื่อช่อง = เรียกใช้ · "บันทึก" = เก็บเสียงตอนนี้ (กด 2 ครั้งเพื่อยืนยัน) · ✎ = ตั้งชื่อ · เก็บไว้ในกล่อง ปิดเครื่องก็ยังอยู่</p>
     <div class="presets" id="presets">
       <span class="note">ค่าที่บันทึก</span>
       <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pname" data-n="1" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
@@ -422,10 +414,11 @@ input[type=range].rdrag{accent-color:var(--accR)}
       <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pname" data-n="3" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
       <span class="note" id="presetNote"></span>
     </div>
+    </div>
   </section>
 </div>
 
-<!-- ===== แท็บ 4: ทดสอบลำโพง ===== -->
+<!-- ===== แท็บ 3: ทดสอบลำโพง ===== -->
 <div class="tab" data-tab="test" hidden>
   <div class="pagehead"><h2>ทดสอบลำโพง</h2><p>ฟังลำโพงทีละย่าน (เบส / กลาง / แหลม) เพื่อเช็คว่าดอกไหนดังหรือเสีย</p></div>
   <ol class="howto">
