@@ -4,108 +4,210 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>คู่มือ EQ Box</title>
+<meta name="theme-color" content="#0e0f1a">
 <style>
-:root{--bg:#101216;--panel:#181b21;--line:#2c313b;--text:#e7e9ee;--dim:#9aa1af;--acc:#4fb3ff;--ok:#3ecf8e;--warn:#ffcc4d;--bad:#ff5d5d;color-scheme:dark}
-@media (prefers-color-scheme: light){:root{--bg:#f2f3f6;--panel:#fff;--line:#dde0e6;--text:#1b1e24;--dim:#5e6573;--acc:#0a7fd6;--ok:#12955f;--warn:#9a6700;--bad:#d64545;color-scheme:light}}
+:root{--bg:#0e0f1a;--panel:#171a2b;--panel2:#1f2338;--line:#2e3354;--text:#f3f4fb;--dim:#9ba1c0;--acc:#8b7bff;--ok:#2dd4bf;--warn:#fbbf24;--bad:#fb7185;
+--grad:linear-gradient(135deg,#8b7bff,#5b8cff);--accSoft:color-mix(in srgb,var(--acc) 16%,transparent);color-scheme:dark}
+@media (prefers-color-scheme: light){:root{--bg:#f4f5fb;--panel:#fff;--panel2:#f3f3fb;--line:#e0e1ef;--text:#171a2b;--dim:#686e8f;--acc:#6d5dfc;--ok:#0d9488;--warn:#b45309;--bad:#e11d48;color-scheme:light}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}
-main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
-h1{font-size:26px;margin:8px 0 4px}
-h2{font-size:19px;margin:30px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
-p,li{color:var(--text)} .dim{color:var(--dim)}
+html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,-apple-system,"Segoe UI","Noto Sans Thai","Leelawadee UI",sans-serif}
 a{color:var(--acc)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
-.tip{border-left:4px solid var(--ok)} .warn{border-left:4px solid var(--warn)} .bad{border-left:4px solid var(--bad)}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:18px 16px}
+header .in{max-width:820px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--grad);color:#fff;font-weight:900;font-size:14px;flex:none}
+h1{font-size:24px;margin:0;line-height:1.2}
+header p{margin:2px 0 0;color:var(--dim);font-size:14px}
+.back{margin-left:auto;text-decoration:none;font-weight:700;padding:8px 14px;border-radius:12px;background:var(--grad);color:#fff;white-space:nowrap}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav.toc .in{max-width:820px;margin:0 auto;padding:8px 12px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+nav.toc .in::-webkit-scrollbar{display:none}
+nav.toc a{flex:none;text-decoration:none;color:var(--text);font-size:14px;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+main{max-width:820px;margin:0 auto;padding:18px 16px 60px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px 20px;margin:0 0 16px}
+h2{font-size:20px;margin:0 0 10px;display:flex;align-items:center;gap:10px}
+h2 .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:14px;flex:none}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:6px 0}
+.dim{color:var(--dim)}
+ol.steps{list-style:none;padding:0;margin:10px 0;counter-reset:s;display:grid;gap:8px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;padding:10px 12px;border-radius:14px;background:var(--panel2)}
+ol.steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accSoft);color:var(--acc);font-weight:800;font-size:14px;border:1px solid color-mix(in srgb,var(--acc) 45%,transparent)}
+ul{padding-left:20px;margin:6px 0}
+li{margin:3px 0}
+.box{border-radius:14px;padding:10px 14px;margin:12px 0;background:var(--panel2);border-left:4px solid var(--acc)}
+.box.ok{border-left-color:var(--ok)} .box.warn{border-left-color:var(--warn)} .box.bad{border-left-color:var(--bad)}
 table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
-th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--dim);font-weight:600}
-ol,ul{padding-left:22px}
-.pill{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:13px;white-space:nowrap}
-.r{color:var(--bad);border-color:var(--bad)} .g{color:var(--ok);border-color:var(--ok)} .y{color:var(--warn);border-color:var(--warn)}
-nav a{display:inline-block;margin:2px 10px 2px 0}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:14px}
+td:first-child{white-space:nowrap;font-weight:600}
+.k{display:inline-block;padding:1px 9px;border-radius:999px;border:1px solid var(--line);font-size:13.5px;font-weight:700;white-space:nowrap;background:var(--panel2)}
+.k.p{background:var(--grad);color:#fff;border:0}
+.k.g{color:var(--ok);border-color:var(--ok)} .k.y{color:var(--warn);border-color:var(--warn)} .k.r{color:var(--bad);border-color:var(--bad)}
+.i{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font:italic 800 12px/1 Georgia,serif;color:var(--acc);background:var(--accSoft);border:1.5px solid color-mix(in srgb,var(--acc) 55%,transparent);vertical-align:-3px}
+.tabs3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.tabs3 div{padding:10px;border-radius:14px;background:var(--panel2);text-align:center;font-size:14px}
+.tabs3 b{display:block;font-size:22px;line-height:1.3}
+@media (max-width:560px){td:first-child{white-space:normal}section{padding:16px}}
+footer{max-width:820px;margin:0 auto;padding:0 16px 40px;color:var(--dim);font-size:14px}
 </style>
 </head>
 <body>
+<header><div class="in">
+  <span class="logo">EQ</span>
+  <div><h1>คู่มือ EQ Box</h1><p>กล่องปรับเสียงบลูทูธ · เปิดเพลงจากมือถือ แล้วปรับเสียงจากหน้าเว็บ</p></div>
+  <a class="back" href="./">← ไปหน้ามิกซ์</a>
+</div></header>
+<nav class="toc"><div class="in">
+  <a href="#start">เริ่มใช้งาน</a><a href="#page">หน้าเว็บ</a><a href="#home">🏠 หน้าหลัก</a><a href="#eq">🎚️ ปรับเสียง</a><a href="#test">🔊 ทดสอบลำโพง</a><a href="#lock">ระบบล็อก</a><a href="#recipe">สูตรปรับเสียง</a><a href="#safe">กันลำโพงเสียหาย</a><a href="#fix">แก้ปัญหา</a>
+</div></nav>
+
 <main>
-<h1>คู่มือ EQ Box</h1>
-<p class="dim">กล่องปรับเสียงบลูทูธ · เปิดเพลงจากมือถือ แล้วปรับเสียงจากหน้าเว็บ · <a href="./">← กลับหน้ามิกซ์</a></p>
-<nav class="dim"><a href="#start">เริ่มใช้งาน</a><a href="#lock">ระบบล็อก</a><a href="#eq">ปรับเสียง</a><a href="#recipe">สูตรปรับเสียง</a><a href="#safe">กันลำโพงเสียหาย</a><a href="#test">ทดสอบลำโพง</a><a href="#fix">แก้ปัญหา</a></nav>
+<section id="start">
+  <h2><span class="n">1</span>เริ่มใช้งาน</h2>
+  <ol class="steps">
+    <li><span>เสียบไฟกล่อง แล้วเปิดบลูทูธมือถือ <b>เชื่อมต่อ "EQ-Box"</b> เหมือนลำโพงบลูทูธทั่วไป จากนั้นเปิดเพลงตามปกติ</span></li>
+    <li><span>เปิดหน้ามิกซ์ <a href="./">weewinxd93-collab.github.io/eq-box</a><br><span class="dim">Android ใช้ Chrome · iPhone ใช้แอป <b>Bluefy</b> (Safari ต่อบลูทูธกับหน้าเว็บไม่ได้) · คอมใช้ Chrome หรือ Edge</span></span></li>
+    <li><span>กดปุ่มสีม่วง <span class="k p">เชื่อมต่อกล่อง</span> ด้านบน แล้วเลือก <b>EQ-Box</b> ในรายการ · หน้าเว็บจะโหลดค่าที่ตั้งอยู่ในกล่องมาแสดงเอง และขึ้น <b>✓ เชื่อมต่อกล่องแล้ว</b></span></li>
+  </ol>
+  <div class="box ok">กล่องจำค่าทุกอย่างไว้เอง ปิดเปิดเครื่องใหม่ก็ยังอยู่ · ปรับเสร็จจะปิดหน้าเว็บเลยก็ได้ เพลงยังเล่นผ่านกล่องตามปกติ</div>
+  <p class="dim">ปุ่ม <span class="k">พอร์ต COM</span> = ต่อกับกล่องผ่านสาย USB แทนบลูทูธ (ใช้บนคอม)</p>
+</section>
 
-<h2 id="start">1. เริ่มใช้งาน</h2>
-<ol>
-<li>เปิดบลูทูธมือถือ แล้วเชื่อมต่อลำโพงชื่อ <b>EQ-Box</b> จากนั้นเปิดเพลงตามปกติ</li>
-<li>เปิดหน้ามิกซ์: <a href="./">weewinxd93-collab.github.io/eq-box</a>
-  <ul><li><b>Android</b>: ใช้ Chrome</li><li><b>iPhone</b>: ใช้แอป <b>Bluefy</b> (Safari ต่อบลูทูธกับหน้าเว็บไม่ได้)</li><li><b>คอม</b>: ใช้ Chrome หรือ Edge</li></ul></li>
-<li>กด <b>"เชื่อมต่อกล่อง"</b> แล้วเลือก <b>EQ-Box</b> ในรายการ หน้าเว็บจะโหลดค่าที่ตั้งอยู่ในกล่องมาแสดงให้เอง</li>
-</ol>
-<div class="card tip">กล่องจำค่าทุกอย่างไว้เอง ปิดเปิดเครื่องใหม่ก็ยังอยู่ ไม่ต้องกดบันทึก</div>
+<section id="page">
+  <h2><span class="n">2</span>หน้าเว็บมีอะไรบ้าง</h2>
+  <p>หน้าเว็บแบ่งเป็น <b>3 แท็บ</b> (บนมือถืออยู่ล่างจอ · บนคอมอยู่ด้านบน)</p>
+  <div class="tabs3">
+    <div><b>🏠</b>หน้าหลัก<br><span class="dim">เชื่อมต่อ · ความดัง · Mute</span></div>
+    <div><b>🎚️</b>ปรับเสียง<br><span class="dim">EQ · เสียงที่บันทึก</span></div>
+    <div><b>🔊</b>ทดสอบลำโพง<br><span class="dim">ฟังทีละย่าน</span></div>
+  </div>
+  <ul>
+    <li>ปุ่มวงกลม <span class="i">i</span> ข้างหัวข้อ = <b>กดดูคำอธิบาย</b> ของส่วนนั้น · กดที่อื่นเพื่อปิด</li>
+    <li>แถบบนสุด: สถานะการเชื่อมต่อ · <span class="k">🔒 ล็อกทั้งหมด</span> · <span class="k">📖 คู่มือ</span> · <span class="k">ธีม</span> (มืด / สว่าง / ตามเครื่อง)</li>
+    <li><b>แถบเตือน</b> จะขึ้นเองเมื่อ: กด Mute ค้างไว้ <span class="k r">🔇 ปิดเสียงอยู่</span> (มีปุ่มเปิดเสียงในแถบ) หรือ ตัดเสียงบางช่องในหน้าทดสอบ <span class="k y">⚠️ ตัดเสียงบางช่องอยู่</span> (มีปุ่ม "ไปดู" และจุดแดงที่แท็บทดสอบลำโพง)</li>
+  </ul>
+</section>
 
-<h2 id="lock">2. ระบบล็อก (กันมือไปโดน)</h2>
-<p>เปิดหน้าเว็บมา <b>ทุกส่วนจะล็อกเสมอ</b> แตะหรือลากอะไรไม่ได้ เพื่อกันเสียงดังขึ้นกะทันหันจนลำโพงเสียหาย</p>
-<table>
-<tr><th>สถานะ</th><th>ปุ่ม / กรอบ</th></tr>
-<tr><td>ล็อกอยู่</td><td><span class="pill r">🔒 ล็อกอยู่</span> กรอบสีแดง</td></tr>
-<tr><td>ปรับได้</td><td><span class="pill g">🔓 ปรับได้</span> กรอบสีเขียว</td></tr>
-</table>
-<ul>
-<li>กดปุ่มที่หัวของแต่ละส่วนเพื่อปลดล็อกเฉพาะส่วนนั้น หรือกดปุ่มบนสุดเพื่อล็อก/ปลดล็อกทั้งหมด</li>
-<li>ถ้า <b>ไม่ได้แตะเลย 1 นาที</b> จะล็อกเองอัตโนมัติ (15 วินาทีสุดท้ายนับถอยหลังให้เห็น)</li>
-<li><b>Mute</b> และ <b>ปิดเสียงทดสอบ</b> กดได้เสมอ แม้ล็อกอยู่</li>
-</ul>
+<section id="home">
+  <h2><span class="n">3</span>🏠 หน้าหลัก</h2>
+  <h3>เสียงที่ออกตอนนี้</h3>
+  <ul>
+    <li><b>แถบความดัง</b> = เสียงที่ส่งออกลำโพง: <span class="k g">เขียว ปลอดภัย</span> <span class="k y">เหลือง ใกล้เต็ม</span> <span class="k r">แดง เสี่ยงแตก</span></li>
+    <li><b>กราฟ</b>: เส้นเทา = เสียงที่เข้ามา · เส้นเขียว = เสียงที่ออก · เขียวสูงกว่าเทา = EQ ดันขึ้น</li>
+    <li>ปุ่ม <span class="k">กราฟ: เปิด/ปิด</span> · <b>ปิดกราฟ</b> = กล่องหยุดส่งข้อมูลกราฟ บลูทูธมือถือว่างขึ้น เพลงเสถียรที่สุด (ต่อผ่านบลูทูธจะปิดไว้ก่อนเป็นค่าเริ่มต้น)</li>
+  </ul>
+  <h3>ความดังรวม</h3>
+  <table>
+    <tr><th>ส่วน</th><th>ใช้ทำอะไร</th></tr>
+    <tr><td>เฟดเดอร์</td><td>ความดังรวม · <b>ต้องจับปุ่มแล้วลาก</b> (แตะรางเฉย ๆ ไม่เปลี่ยนค่า กันเสียงกระโดด) · แนะนำให้อยู่ราว <b>0 dB</b></td></tr>
+    <tr><td>🔇 ปิดเสียง (Mute)</td><td>ปิดเสียงทันที · <b>กดได้เสมอแม้ล็อกอยู่</b></td></tr>
+    <tr><td>ตัวกันเสียงแตก</td><td>บอกว่ากำลังกดเสียงลงกี่ dB (0 = ไม่ได้กด) · ถ้ากดเกิน 3 dB บ่อย ๆ ให้ลด EQ ที่ดันไว้</td></tr>
+    <tr><td>ดันได้สูงสุด</td><td>เพดานของความดังรวม · เฟดเดอร์ดันเกินค่านี้ไม่ได้ · กด + แล้วเสียงไม่ดังขึ้นเอง</td></tr>
+    <tr><td>Mono</td><td>รวมซ้าย+ขวาเป็นเสียงเดียว · ใช้เมื่อมีลำโพงตัวเดียว หรือวางลำโพงห่างกันกลางแจ้ง</td></tr>
+    <tr><td>ซ้าย/ขวา</td><td>ลากไปฝั่งไหน ฝั่งนั้นเด่น (ลดอีกฝั่งลงเท่านั้น ไม่ดังขึ้น)</td></tr>
+    <tr><td>รีเซ็ตทั้งหมด</td><td>กด 2 ครั้งเพื่อยืนยัน · กดอีกครั้งภายใน 10 วินาที = ย้อนกลับ</td></tr>
+  </table>
+</section>
 
-<h2 id="eq">3. ส่วนต่าง ๆ บนหน้ามิกซ์</h2>
-<table>
-<tr><th>ส่วน</th><th>ใช้ทำอะไร</th></tr>
-<tr><td>สัญญาณเสียง</td><td>กราฟเส้น: เทา = เสียงเข้า, เขียว = เสียงออก · เขียวสูงกว่าเทา = EQ ดันขึ้น<br>แถบความดัง: <span class="pill g">ปลอดภัย</span> <span class="pill y">ใกล้เต็ม</span> <span class="pill r">เสี่ยงแตก</span></td></tr>
-<tr><td>การตอบสนองรวม</td><td>เส้น EQ รวมทุกอย่าง · แตะสองครั้งบนกราฟ = เพิ่มจุด PEQ · ลากจุดเพื่อเปลี่ยนความถี่/เกน<br><b>ช่องบันทึก 1–3</b>: เก็บค่าที่มิกซ์ไว้ (กด ✎ เพื่อตั้งชื่อ เช่น "ในรถ")<br><b>A/B ฟังต้นฉบับ</b>: กดเพื่อฟังเสียงที่เข้ามาจริง (ปิด EQ ทั้งหมด) กดอีกครั้ง หรือปรับ EQ = กลับ</td></tr>
-<tr><td>PEQ</td><td>ปรับจุดเฉพาะได้ 8 จุด เลือกชนิดตัวกรอง ความถี่ เกน และความกว้าง (ลากซ้าย = กว้าง, ขวา = แคบ) · <b>ดันให้แคบ ตัดให้กว้าง</b> กันเสียงแตก</td></tr>
-<tr><td>ครอสโอเวอร์</td><td>แยกเสียงเบส/กลาง/แหลม ปิดช่องใดช่องหนึ่งเพื่อฟังลำโพงทีละย่าน (ใช้ทดสอบลำโพง) · ใช้งานปกติให้เปิดครบทุกช่อง</td></tr>
-<tr><td>เบส/แหลมแบบง่าย</td><td>ใช้ PEQ แทน TONE (ถอดออกแล้ว): ยกเบสทั้งหมด = เพิ่มจุดชนิด <b>Low Shelf</b> · ยกแหลมทั้งหมด = <b>High Shelf</b> · ช่วงกลาง = <b>Peak</b> · ค่า TONE เก่าแปลงเป็นจุด PEQ ให้อัตโนมัติ เสียงเหมือนเดิม</td></tr>
-<tr><td>แบบ EQ อนาลอก</td><td>ลาก EQ ได้ <b>±18 dB</b> · กล่องเผื่อที่ไว้<b>คงที่ 12 dB</b> เสมอ ดันถึง +12 ไม่แตกและเสียงรวมไม่วูบตามการดึง · ดันเกิน +12 ลิมิตเตอร์จะช่วยกดพีกกันแตก · ไม่มีระบบอัตโนมัติ (ไม่มี AGC / คุมเบส / ลดทั้งหมด) · เสียงรวมจากกล่องเบาลง 12 dB ตายตัว → เปิดวอลุ่มที่แอมป์/ลำโพงเพิ่มครั้งเดียว</td></tr>
-<tr><td>Main</td><td>ความดังรวม · <b>เพดาน Main</b> = ดันได้ไม่เกินเท่านี้ · มิเตอร์ <b>ลิมิตเตอร์กดเสียง</b> · Mute · Mono · บาลานซ์ · รีเซ็ตทั้งหมด (กด 2 ครั้ง, กดอีกครั้งภายใน 10 วิ = ย้อนกลับ)</td></tr>
-</table>
+<section id="eq">
+  <h2><span class="n">4</span>🎚️ ปรับเสียง (EQ)</h2>
+  <ol class="steps">
+    <li><span>กดปุ่ม <span class="k r">🔒 ล็อกอยู่</span> ที่หัวการ์ด EQ ให้เป็น <span class="k g">🔓 ปรับได้</span></span></li>
+    <li><span>กด <span class="k p">+ เพิ่มจุด</span> หรือ<b>แตะสองครั้งบนกราฟ</b> ตรงย่านที่อยากปรับ · ซ้าย = เบส · กลาง = เสียงร้อง · ขวา = แหลม</span></li>
+    <li><span><b>ลากจุดขึ้น</b> = ดังขึ้น · <b>ลากลง</b> = เบาลง · ลากซ้ายขวา = เปลี่ยนย่าน · แตะเลขจุด (วงกลมสี) เพื่อเลือกจุดที่จะปรับ</span></li>
+    <li><span>ปรับละเอียดได้ที่ช่องใต้กราฟ: ชนิด · ความถี่ · เกน · ความกว้าง</span></li>
+  </ol>
+  <table>
+    <tr><th>ส่วน</th><th>ใช้ทำอะไร</th></tr>
+    <tr><td>ชนิด</td><td><b>Peak</b> = ดัน/ตัดเฉพาะช่วง · <b>Low shelf</b> = ยก/กดเบสทั้งหมด · <b>High shelf</b> = ยก/กดแหลมทั้งหมด</td></tr>
+    <tr><td>เกน</td><td>ดัน/ตัดได้ <b>±18 dB</b> · ถึง +12 เสียงสะอาด · เกิน +12 ตัวกันเสียงแตกช่วย (ช่องเกนขึ้นสีแดงเตือน)</td></tr>
+    <tr><td>ความกว้าง (Q)</td><td>ลากซ้าย = กว้าง (นุ่ม) · ลากขวา = แคบ (เฉพาะจุด) · <b>ดันให้แคบ ตัดให้กว้าง</b> · บนคอมหมุนล้อเมาส์บนจุดได้</td></tr>
+    <tr><td>✕</td><td>ลบจุดนี้ (ทำได้สูงสุด 8 จุด)</td></tr>
+    <tr><td>EQ เปิด/ปิด</td><td>ฟังเทียบแบบมี/ไม่มี EQ</td></tr>
+    <tr><td>รีเซ็ต EQ</td><td>กลับเป็นเส้นตรง (ไม่แตะความดังรวม / Mute)</td></tr>
+  </table>
+  <div class="box">กล่อง<b>เผื่อที่ไว้ 12 dB</b> เสมอ ดัน EQ ถึง +12 ก็ไม่แตก และเสียงรวมไม่วูบตามการดึง · เสียงรวมจากกล่องจึงเบากว่าเพลงต้นฉบับ 12 dB → <b>เพิ่มวอลุ่มที่แอมป์/ลำโพงครั้งเดียว</b></div>
+  <p class="dim">ระหว่างลากจุด กราฟ "เสียงที่ออกตอนนี้" จะค้างภาพไว้ และเส้นเขียวขยับตาม EQ ให้เห็นทันที · ปล่อยนิ้วแล้วกลับมาแสดงค่าจริงเอง</p>
+  <h3>💾 เสียงที่บันทึก (ท้ายการ์ด EQ)</h3>
+  <ul>
+    <li><b>กดชื่อช่อง</b> = เรียกเสียงนั้นกลับมา (ความดังรวมไม่เปลี่ยน)</li>
+    <li><span class="k">บันทึก</span> = เก็บเสียงตอนนี้ลงช่องนั้น (กด 2 ครั้งเพื่อยืนยัน)</li>
+    <li><span class="k">✎</span> = ตั้งชื่อ เช่น "งานกลางแจ้ง" "ในบ้าน" · <span class="k r">ลบ</span> = ลบช่อง</li>
+    <li>เก็บไว้ในกล่อง ปิดเครื่องแล้วก็ยังอยู่ (3 ช่อง)</li>
+  </ul>
+</section>
 
-<h2 id="recipe">4. สูตรปรับเสียงเบื้องต้น</h2>
-<div class="card">หูคนได้ยินชัดที่สุดช่วง <b>250 Hz – 5 kHz</b> · ปรับทีละน้อย (+3 ถึง +6 dB) แล้วกด A/B ฟังเทียบ</div>
-<table>
-<tr><th>อยากได้</th><th>ปรับตรงไหน</th></tr>
-<tr><td>เบสแน่น กระแทก</td><td>PEQ ประมาณ <b>80–150 Hz</b> +3 ถึง +6 dB</td></tr>
-<tr><td>เสียงอู้ อึดอัด</td><td>PEQ ประมาณ <b>250–400 Hz</b> −3 dB</td></tr>
-<tr><td>เสียงร้องชัด</td><td>PEQ ประมาณ <b>2–3 kHz</b> +2 ถึง +4 dB</td></tr>
-<tr><td>เสียงแหลมใส ฉาบชัด</td><td>PEQ ประมาณ <b>4–8 kHz</b> +3 dB (ดันที่ 12 kHz ขึ้นไปจะได้ยินเพิ่มน้อย เพราะในเพลงมีเสียงย่านนั้นไม่มาก)</td></tr>
-<tr><td>เสียงแสบหู</td><td>PEQ ประมาณ <b>3–5 kHz</b> −3 dB</td></tr>
-</table>
-<div class="card tip">อยากได้เบส+แหลมเด่นแต่ไม่ให้เสียงวูบ: ดันเบส +6 แหลม +6 แล้ว <b>ลดกลาง (1 kHz) −6</b> จากนั้นดัน Main ขึ้น +6 แทนการดันขอบแรง ๆ</div>
+<section id="test">
+  <h2><span class="n">5</span>🔊 ทดสอบลำโพง</h2>
+  <ol class="steps">
+    <li><span>ปลดล็อกการ์ด แล้วกด <span class="k">ตัด</span> ช่องที่ไม่อยากฟัง เช่น ฟังเฉพาะเบส = ตัดกลางกับแหลม</span></li>
+    <li><span>เปิดเพลง หรือใช้ <b>เสียงทดสอบในกล่อง</b>: <span class="k">พิงก์นอยส์</span> หรือ <span class="k">กวาดความถี่</span> · เริ่มที่ระดับเบา (−30 dB) แล้วค่อย ๆ เพิ่ม · เพลงจะหยุดชั่วคราว</span></li>
+    <li><span>เสร็จแล้วกด <span class="k">ปิด</span> เสียงทดสอบ และกด <span class="k p">เปิดครบทุกช่อง</span> ทุกครั้ง</span></li>
+  </ol>
+  <div class="box warn">ถ้าลืมเปิดช่องกลับ เสียงจะไม่ครบ · หน้าเว็บจะขึ้นแถบเหลืองเตือน และจุดแดงที่แท็บทดสอบลำโพง · ถ้าลืมปิดเสียงทดสอบ กล่องจะปิดเองเมื่อหน้าเว็บหลุดภายใน 30 วินาที</div>
+  <p class="dim">เลื่อนจุดตัดของแต่ละช่องได้ (ค่าเริ่ม: เบสถึง 250 Hz · กลาง 250 Hz–3 kHz · แหลมตั้งแต่ 3 kHz) · <span class="k">รีเซ็ต</span> = กลับค่าเริ่มต้นและเปิดครบทุกช่อง</p>
+</section>
 
-<h2 id="safe">5. กันลำโพงเสียหาย</h2>
-<ul>
-<li>ดัน EQ ได้สุด +18 dB · เกิน +12 (รวมจุดที่ซ้อนกัน) หน้าเว็บจะเตือน และลิมิตเตอร์จะช่วยกันแตก เสียงอาจแน่นขึ้นหรือวูบตามจังหวะเบส</li>
-<li><b>Main ให้อยู่ที่ 0 dB</b> ถ้าอยากดังขึ้นให้เพิ่มที่แอมป์/ลำโพง (ดัน Main ขึ้น = กินที่เผื่อของ EQ)</li>
-<li>ดูมิเตอร์ <b>"ลิมิตเตอร์กดเสียง"</b> ข้าง Main ให้อยู่ในสีเขียว ถ้าเหลือง/แดงบ่อย ให้ลด EQ ที่ดันไว้หรือลด Main</li>
-<li>ตั้ง <b>เพดาน Main</b> ไว้ตามกำลังลำโพง · เพิ่มเพดานแล้วเสียงไม่ดังขึ้นเอง ต้องดัน Main เอง</li>
-<li>เปิดเครื่องหรือเริ่มเพลงหลังเงียบนาน เสียงจะค่อย ๆ ดังขึ้นใน 2.5 วินาที</li>
-</ul>
+<section id="lock">
+  <h2><span class="n">6</span>ระบบล็อก (กันมือไปโดน)</h2>
+  <p>เปิดหน้าเว็บมา <b>ทุกการ์ดจะล็อกเสมอ</b> แตะหรือลากอะไรไม่ได้ กันเสียงดังขึ้นกะทันหันจนลำโพงเสียหาย</p>
+  <table>
+    <tr><th>สถานะ</th><th>ปุ่ม / กรอบ</th></tr>
+    <tr><td>ล็อกอยู่</td><td><span class="k r">🔒 ล็อกอยู่ (กดเพื่อปลด)</span> กรอบการ์ดสีแดง</td></tr>
+    <tr><td>ปรับได้</td><td><span class="k g">🔓 ปรับได้ (กดเพื่อล็อก)</span> กรอบการ์ดสีเขียว</td></tr>
+  </table>
+  <ul>
+    <li>กดปุ่มที่หัวการ์ดเพื่อปลด/ล็อกเฉพาะการ์ดนั้น · หรือกด <span class="k">ล็อกทั้งหมด / ปลดล็อกทั้งหมด</span> ที่แถบบนสุด</li>
+    <li><b>ไม่ได้แตะเลย 1 นาที</b> จะล็อกเองอัตโนมัติ (15 วินาทีสุดท้ายนับถอยหลังให้เห็นที่ปุ่มบนสุด)</li>
+    <li><b>Mute</b> และปุ่ม <span class="i">i</span> กดได้เสมอแม้ล็อกอยู่</li>
+  </ul>
+</section>
 
-<h2 id="test">6. ทดสอบลำโพง</h2>
-<ol>
-<li>ปลดล็อกส่วนครอสโอเวอร์ แล้วเลือก <b>เสียงทดสอบในกล่อง</b>: พิงก์นอยส์ หรือ กวาดความถี่</li>
-<li>เริ่มที่ระดับเบา (−30 dB) แล้วค่อย ๆ ลากขึ้น · เพลงจะหยุดชั่วคราว</li>
-<li>กดปิด/เปิดช่องเบส กลาง แหลม เพื่อฟังลำโพงทีละย่าน</li>
-<li>เสร็จแล้วกด <b>ปิด</b> (ถ้าลืม กล่องจะปิดเองเมื่อหน้าเว็บหลุดภายใน 30 วินาที)</li>
-</ol>
-<p><b>Mono</b>: ใช้เมื่อมีลำโพงตัวเดียวหรือวางห่างกัน · <b>บาลานซ์</b>: ลากไปฝั่งไหน ฝั่งนั้นเด่น (ลดอีกฝั่งลงเท่านั้น)</p>
+<section id="recipe">
+  <h2><span class="n">7</span>สูตรปรับเสียงเบื้องต้น</h2>
+  <div class="box">หูคนได้ยินชัดที่สุดช่วง <b>250 Hz – 5 kHz</b> · ปรับทีละน้อย (+3 ถึง +6 dB) แล้วกด <span class="k">EQ เปิด/ปิด</span> ฟังเทียบ</div>
+  <table>
+    <tr><th>อยากได้</th><th>ปรับตรงไหน</th></tr>
+    <tr><td>เบสแน่น กระแทก</td><td>ประมาณ <b>80–150 Hz</b> +3 ถึง +6 dB</td></tr>
+    <tr><td>เบสลึก ทั้งก้อน</td><td><b>Low shelf</b> ที่ราว 100 Hz +3 ถึง +6 dB</td></tr>
+    <tr><td>เสียงอู้ อึดอัด</td><td>ประมาณ <b>250–400 Hz</b> −3 dB (ความกว้างกว้าง ๆ)</td></tr>
+    <tr><td>เสียงร้องชัด</td><td>ประมาณ <b>2–3 kHz</b> +2 ถึง +4 dB</td></tr>
+    <tr><td>แหลมใส ฉาบชัด</td><td>ประมาณ <b>3–5 kHz</b> +3 dB หรือ <b>High shelf</b> ที่ราว 3–4 kHz · ดันที่ 10 kHz ขึ้นไปได้ยินเพิ่มน้อย เพราะในเพลงมีเสียงย่านนั้นไม่มาก</td></tr>
+    <tr><td>เสียงแสบหู</td><td>ประมาณ <b>3–5 kHz</b> −3 dB</td></tr>
+  </table>
+  <div class="box ok">อยากได้เบส+แหลมเด่นแต่ไม่วูบ: ดันเบส +6 แหลม +6 แล้ว<b>ลดกลาง (1 kHz) −6</b> จากนั้นเพิ่มวอลุ่มที่แอมป์แทนการดันขอบแรง ๆ</div>
+</section>
 
-<h2 id="fix">7. แก้ปัญหา</h2>
-<table>
-<tr><th>อาการ</th><th>วิธีแก้</th></tr>
-<tr><td>หน้าเว็บไม่อัปเดตเป็นรุ่นใหม่</td><td>เปิดลิงก์แบบมี <code>?v=</code> ต่อท้าย เช่น <code>...eq-box/?v=99</code></td></tr>
-<tr><td>กด "เชื่อมต่อกล่อง" แล้วไม่เจอ</td><td>iPhone ต้องใช้แอป Bluefy · เปิดบลูทูธและตำแหน่ง (Android) · ปิดหน้าเว็บที่ต่อค้างอยู่บนเครื่องอื่น</td></tr>
-<tr><td>ปรับ EQ แล้วเสียงไม่ค่อยต่าง</td><td>ปรับช่วง 100 Hz – 8 kHz แทนปลายสุด · ดูมิเตอร์ลิมิตเตอร์ว่ากดอยู่ไหม · กด A/B ฟังเทียบ</td></tr>
-<tr><td>เสียงวูบตามจังหวะเบส</td><td>Main สูงเกิน 0 dB หรือจุด EQ ซ้อนกันเกิน +12 → ลด Main กลับ 0 แล้วเพิ่มที่แอมป์แทน</td></tr>
-<tr><td>ลำโพงแตกตอนเปิดดัง</td><td>ช่องรับของลำโพง/แอมป์รับสัญญาณแรงไม่ไหว → ลด Main ของกล่องลง แล้วเพิ่มวอลุ่มที่ลำโพง</td></tr>
-<tr><td>ลากแถบไม่ได้</td><td>ส่วนนั้นล็อกอยู่ (กรอบแดง) → กดปลดล็อกก่อน</td></tr>
-</table>
-<p class="dim" style="margin-top:30px">โค้ดเฟิร์มแวร์และวิธีอัปโหลด: <a href="https://github.com/weewinxd93-collab/eq-box/tree/main/firmware">github.com/weewinxd93-collab/eq-box/firmware</a></p>
+<section id="safe">
+  <h2><span class="n">8</span>กันลำโพงเสียหาย</h2>
+  <ul>
+    <li><b>ความดังรวมให้อยู่ราว 0 dB</b> อยากดังขึ้นให้เพิ่มที่แอมป์/ลำโพง (ดันความดังรวมขึ้น = กินที่เผื่อของ EQ)</li>
+    <li><b>เปิดเสียงมือถือสุด</b> แล้วคุมความดังที่แอมป์ · กล่องส่งเสียงแบบ 32 บิต ลดเสียงลงแล้วรายละเอียดไม่หาย</li>
+    <li>ดูมิเตอร์ <b>ตัวกันเสียงแตก</b> ให้อยู่สีเขียว ถ้าเหลือง/แดงบ่อย ให้ลด EQ ที่ดันไว้หรือลดความดังรวม</li>
+    <li>ตั้ง <b>ดันได้สูงสุด</b> ไว้ตามกำลังลำโพง กันคนอื่นดันแรงเกิน</li>
+    <li>เปิดเครื่องหรือเริ่มเพลงหลังเงียบนาน เสียงจะค่อย ๆ ดังขึ้นใน 2.5 วินาที กันลำโพงกระชาก</li>
+  </ul>
+</section>
+
+<section id="fix">
+  <h2><span class="n">9</span>แก้ปัญหา</h2>
+  <table>
+    <tr><th>อาการ</th><th>วิธีแก้</th></tr>
+    <tr><td>ไม่มีเสียงเลย</td><td>ดูแถบเตือนที่หน้าหลัก (Mute / ตัดเสียงบางช่อง) · เช็คว่ามือถือต่อบลูทูธ <b>EQ-Box</b> อยู่ และเปิดเสียงมือถือแล้ว</td></tr>
+    <tr><td>หน้าเว็บไม่อัปเดตเป็นรุ่นใหม่</td><td>ปิดแท็บแล้วเปิดลิงก์แบบมี <code>?v=</code> ต่อท้าย เช่น <code>...eq-box/?v=99</code></td></tr>
+    <tr><td>กด "เชื่อมต่อกล่อง" แล้วไม่เจอ</td><td>iPhone ต้องใช้แอป Bluefy · Android เปิดบลูทูธและตำแหน่ง · ปิดหน้าเว็บที่ต่อค้างอยู่บนเครื่องอื่น</td></tr>
+    <tr><td>เพลงสะดุดตอนหน้าเว็บเปิดอยู่</td><td>กด <span class="k">กราฟ: ปิด</span> · ปรับเสร็จแล้วปิดหน้าเว็บ (กล่องจำค่าไว้แล้ว)</td></tr>
+    <tr><td>ปรับ EQ แล้วเสียงไม่ค่อยต่าง</td><td>ปรับช่วง 100 Hz – 5 kHz แทนปลายสุด · เช็คว่า EQ เปิดอยู่ · กด EQ เปิด/ปิด ฟังเทียบ</td></tr>
+    <tr><td>เสียงวูบตามจังหวะเบส</td><td>ความดังรวมสูงเกิน 0 dB หรือดัน EQ รวมเกิน +12 → ลดลง แล้วเพิ่มที่แอมป์แทน</td></tr>
+    <tr><td>ลำโพงแตกตอนเปิดดัง</td><td>ช่องรับของลำโพง/แอมป์รับสัญญาณแรงไม่ไหว → ลดความดังรวมของกล่องลง แล้วเพิ่มวอลุ่มที่ลำโพง</td></tr>
+    <tr><td>ลากอะไรไม่ได้</td><td>การ์ดนั้นล็อกอยู่ (กรอบแดง) → กดปุ่ม 🔒 ที่หัวการ์ดเพื่อปลดก่อน</td></tr>
+  </table>
+</section>
 </main>
+<footer>
+  หน้าแบบเดิม (ก่อนออกแบบใหม่): <a href="v1.html">v1.html</a> ·
+  โค้ดเฟิร์มแวร์และวิธีอัปโหลด: <a href="https://github.com/weewinxd93-collab/eq-box/tree/main/firmware">github.com/weewinxd93-collab/eq-box/firmware</a>
+</footer>
 </body>
 </html>
