@@ -4,196 +4,224 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EQ Box</title>
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#0e0f1a">
 <style>
-/* ===== EQ Box v2: ออกแบบใหม่ ใช้ง่าย อ่านง่าย (ระบบข้างในเหมือนหน้าเดิมทุกอย่าง) ===== */
-:root{--bg:#0b0d12;--panel:#141821;--panel2:#1b202b;--panel3:#222836;--line:#2a3140;--text:#eef1f7;--dim:#8a93a6;
---acc:#38bdf8;--accR:#fb923c;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--knob:#e5e9f2;
---accSoft:color-mix(in srgb,var(--acc) 14%,transparent);--shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px rgba(0,0,0,.28);color-scheme:dark}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#eef1f6;--panel:#ffffff;--panel2:#f4f6fa;--panel3:#e9edf4;--line:#dbe0e9;--text:#151a23;--dim:#647084;--acc:#0284c7;--accR:#ea580c;--ok:#059669;--warn:#b45309;--bad:#dc2626;--knob:#334155;--shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);color-scheme:light}}
-:root[data-theme="light"]{--bg:#eef1f6;--panel:#ffffff;--panel2:#f4f6fa;--panel3:#e9edf4;--line:#dbe0e9;--text:#151a23;--dim:#647084;--acc:#0284c7;--accR:#ea580c;--ok:#059669;--warn:#b45309;--bad:#dc2626;--knob:#334155;--shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);color-scheme:light}
+/* ===== EQ Box (ออกแบบใหม่) · แท็บ 4 หน้า ใช้ง่ายสำหรับคนเพิ่งเริ่ม · ระบบข้างในเหมือนเดิม ===== */
+:root{--bg:#0e0f1a;--panel:#171a2b;--panel2:#1f2338;--panel3:#2a2f4a;--line:#2e3354;--text:#f3f4fb;--dim:#9ba1c0;
+--acc:#8b7bff;--acc2:#2dd4bf;--accR:#ff8a65;--ok:#2dd4bf;--warn:#fbbf24;--bad:#fb7185;--knob:#f3f4fb;
+--accSoft:color-mix(in srgb,var(--acc) 16%,transparent);--grad:linear-gradient(135deg,#8b7bff,#5b8cff);
+--shadow:0 10px 30px rgba(3,4,12,.35);color-scheme:dark}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f4f5fb;--panel:#ffffff;--panel2:#f3f3fb;--panel3:#e6e7f4;--line:#e0e1ef;--text:#171a2b;--dim:#686e8f;--acc:#6d5dfc;--acc2:#0d9488;--accR:#f0642f;--ok:#0d9488;--warn:#b45309;--bad:#e11d48;--knob:#2a2f4a;--shadow:0 2px 6px rgba(23,26,43,.05),0 12px 28px rgba(23,26,43,.07);color-scheme:light}}
+:root[data-theme="light"]{--bg:#f4f5fb;--panel:#ffffff;--panel2:#f3f3fb;--panel3:#e6e7f4;--line:#e0e1ef;--text:#171a2b;--dim:#686e8f;--acc:#6d5dfc;--acc2:#0d9488;--accR:#f0642f;--ok:#0d9488;--warn:#b45309;--bad:#e11d48;--knob:#2a2f4a;--shadow:0 2px 6px rgba(23,26,43,.05),0 12px 28px rgba(23,26,43,.07);color-scheme:light}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Thai","Leelawadee UI",sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Thai","Leelawadee UI",sans-serif}
+.hide{display:none!important}
+.spacer{flex:1}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 
-/* ---------- แถบบน ---------- */
-header{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
-.brand{display:flex;align-items:center;gap:8px;margin-right:4px}
-.brand .logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),var(--ok));color:#06202b;font-weight:900;font-size:14px}
-h1{font-size:17px;margin:0;letter-spacing:.3px;font-weight:800}
-#connBtn{background:var(--acc);border-color:var(--acc);color:#04202c;font-weight:700;padding:8px 14px}
+/* ---------- หัว ---------- */
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.brand .logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--grad);color:#fff;font-weight:900;font-size:13px;box-shadow:0 4px 14px color-mix(in srgb,var(--acc) 45%,transparent)}
+.brand h1{font-size:17px;margin:0;font-weight:800;line-height:1.1}
+.brand small{display:block;font-size:11.5px;color:var(--dim);font-weight:500}
+#connBtn{background:var(--grad);border:0;color:#fff;font-weight:800;padding:9px 16px;border-radius:12px;box-shadow:0 6px 16px color-mix(in srgb,var(--acc) 40%,transparent)}
+body.connected #connBtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);box-shadow:none;font-weight:600}
 .hrow2{display:flex;flex:1 1 auto;gap:6px 8px;align-items:center;flex-wrap:wrap;min-width:0}
 header .tools{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
-header .tools button,header .tools a{font-size:13px;padding:6px 10px}
-header .pill{max-width:46vw}
+header .tools button,header .tools a{font-size:13px;padding:6px 10px;min-height:34px;white-space:nowrap}
 
-/* ---------- เลย์เอาต์ ---------- */
-/* มือถือ: คอลัมน์เดียว เรียงตาม order (กล่องคอลัมน์ใช้ display:contents) · คอม: ซ้าย EQ+ทดสอบ / ขวา สัญญาณ+Main */
-main{max-width:1240px;margin:0 auto;padding:14px 16px 60px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
-.colL,.colR{display:contents}
-#boxPanel{order:0} .speccard{order:1} .eqcard{order:2} .maincard{order:3} .testcard{order:4}
-@media (min-width:1000px){
-  main{grid-template-columns:minmax(0,1fr) 360px}
-  #boxPanel{grid-column:1/-1}
-  .colL,.colR{display:flex;flex-direction:column;gap:14px;min-width:0}
+/* ---------- แท็บ ---------- */
+nav.tabs{position:sticky;top:0;z-index:20;display:flex;gap:6px;justify-content:center;padding:8px 12px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav.tabs button{flex:0 1 180px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;background:transparent;color:var(--dim);font-weight:700;border-radius:12px;padding:8px 10px;min-height:44px;position:relative}
+nav.tabs button .ic{font-size:18px;line-height:1}
+nav.tabs button.on{background:var(--accSoft);color:var(--text);border-color:color-mix(in srgb,var(--acc) 45%,transparent)}
+nav.tabs button .dot{position:absolute;top:6px;right:10px;width:9px;height:9px;border-radius:50%;background:var(--bad);display:none;box-shadow:0 0 0 2px var(--bg)}
+body.xocut nav.tabs button[data-tab=test] .dot{display:block}
+@media (max-width:700px){
+  nav.tabs{position:fixed;top:auto;bottom:0;left:0;right:0;border-top:1px solid var(--line);border-bottom:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px;background:color-mix(in srgb,var(--panel) 94%,transparent)}
+  nav.tabs button{flex:1 1 0;flex-direction:column;gap:2px;font-size:11.5px;padding:6px 2px;min-height:54px}
+  nav.tabs button .ic{font-size:20px}
+  main{padding-bottom:96px!important}
 }
-section{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
-section>h2{font-size:16px;margin:0;color:var(--text);font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
-.sub{margin:4px 0 12px;font-size:13px;color:var(--dim)}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.spacer{flex:1}
-.hide{display:none!important}
 
-/* ---------- ปุ่ม/ช่องกรอก ---------- */
-button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;min-height:36px;transition:background .15s,border-color .15s}
+/* ---------- เนื้อหา ---------- */
+main{max-width:980px;margin:0 auto;padding:16px 16px 48px}
+.tab{display:grid;gap:14px}
+.tab[hidden]{display:none}
+section{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow)}
+section>h2{font-size:18px;margin:0;color:var(--text);font-weight:800;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+.sub{margin:4px 0 14px;font-size:13.5px;color:var(--dim)}
+.pagehead{padding:4px 4px 0}
+.pagehead h2{margin:0;font-size:22px;font-weight:800}
+.pagehead p{margin:4px 0 0;color:var(--dim);font-size:14px}
+/* กล่องวิธีใช้ */
+.howto{display:grid;gap:8px;margin:0;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--acc) 9%,var(--panel));border:1px dashed color-mix(in srgb,var(--acc) 45%,transparent);list-style:none;counter-reset:st}
+.howto li{counter-increment:st;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;font-size:14px}
+.howto li::before{content:counter(st);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-weight:800;font-size:13px}
+.howto b{color:var(--text)}
+/* แถบเตือน */
+.warnbar{display:none;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;font-weight:700;font-size:14px}
+.warnbar button{margin-left:auto;font-size:13px;padding:5px 12px;min-height:32px}
+#muteWarn,#muteWarn2{background:color-mix(in srgb,var(--bad) 16%,var(--panel));border:1px solid var(--bad);color:var(--bad)}
+#xoWarn{background:color-mix(in srgb,var(--warn) 14%,var(--panel));border:1px solid var(--warn);color:var(--warn)}
+body.muted #muteWarn,body.muted #muteWarn2,body.xocut #xoWarn{display:flex}
+.warns{display:grid;gap:8px}
+.warns:empty{display:none}
+
+/* ---------- ปุ่ม / ช่อง ---------- */
+button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 14px;cursor:pointer;min-height:40px;transition:background .15s,border-color .15s,transform .05s}
 button:hover{border-color:var(--acc)}
+button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default}
-button.on{background:var(--acc);border-color:var(--acc);color:#04202c;font-weight:700}
-button.mute.on{background:var(--bad);border-color:var(--bad);color:#fff}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
-.seg button{border:0;border-radius:0;background:transparent;min-height:34px}
-.seg button.on{background:var(--acc);color:#04202c}
-input[type=text],input[type=number],select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:36px}
-input[type=number]{width:78px;font-variant-numeric:tabular-nums}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2)}
+.seg button{border:0;border-radius:0;background:transparent;min-height:38px}
+.seg button.on{background:var(--acc);color:#fff}
+input[type=text],input[type=number],select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 8px;min-height:40px}
+input[type=number]{width:80px;font-variant-numeric:tabular-nums}
 input[type=range]{accent-color:var(--acc)}
-label.ctl{display:grid;grid-template-columns:84px 1fr 70px;gap:10px;align-items:center;font-size:14px}
+label.ctl{display:grid;grid-template-columns:84px 1fr 72px;gap:10px;align-items:center;font-size:14px}
 label.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
 .pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;background:var(--panel2)}
 .pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 60%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
 .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--bad);border-color:var(--bad)}
 .note{font-size:12.5px;color:var(--dim)}
-.big{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.big{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
 .legend{font-size:12px;color:var(--dim);font-weight:500} .legend b{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin:0 4px 0 8px}
 
-/* ---------- การ์ดสัญญาณเสียง ---------- */
-.lvl{display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:center;margin:0 0 18px}
+/* ---------- หน้าหลัก: การเชื่อมต่อ ---------- */
+#boxPanel .okline{display:none;align-items:center;gap:10px;font-weight:800;color:var(--ok);font-size:16px}
+#boxPanel .okline::before{content:"✓";width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 18%,transparent)}
+body.connected #boxPanel .okline{display:flex}
+body.connected #boxPanel .howto,body.connected #boxPanel .sub{display:none}
+/* ความดังขาออก */
+.lvl{display:grid;grid-template-columns:1fr 120px;gap:12px;align-items:center;margin:4px 0 20px}
 .lvl .lvn{display:none}
-.lvbar{position:relative;height:18px;border-radius:9px;background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 20%,transparent) 0 70%,color-mix(in srgb,var(--warn) 24%,transparent) 70% 92.5%,color-mix(in srgb,var(--bad) 26%,transparent) 92.5% 100%)}
-.lvfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:9px;background:var(--ok);transition:background .2s}
+.lvbar{position:relative;height:22px;border-radius:11px;background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 20%,transparent) 0 70%,color-mix(in srgb,var(--warn) 26%,transparent) 70% 92.5%,color-mix(in srgb,var(--bad) 28%,transparent) 92.5% 100%)}
+.lvfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:11px;background:var(--ok);transition:background .2s}
 .lvpk{position:absolute;top:-2px;bottom:-2px;width:3px;margin-left:-1px;background:var(--text);opacity:0;border-radius:1px}
-.lvt{position:absolute;top:20px;transform:translateX(-50%);font-size:10px;color:var(--dim)}
-.lvl .lvs{font-size:14px;white-space:nowrap;text-align:right}
-canvas#spec{width:100%;height:200px;display:block;background:var(--panel2);border-radius:12px}
+.lvt{position:absolute;top:24px;transform:translateX(-50%);font-size:10px;color:var(--dim)}
+.lvl .lvs{font-size:15px;white-space:nowrap;text-align:right}
+canvas#spec{width:100%;height:190px;display:block;background:var(--panel2);border-radius:14px}
 section.specoff .lvl,section.specoff canvas#spec,section.specoff #specNote,section.specoff #specInfo,section.specoff .legend{display:none}
-#specBtn{font-size:13px}
+#specBtn{font-size:13px;min-height:34px;padding:5px 12px}
 #specBtn.on{background:color-mix(in srgb,var(--ok) 16%,transparent);border-color:var(--ok);color:var(--ok);font-weight:700}
 
-/* ---------- การ์ด EQ ---------- */
-.peqbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 10px}
-.peqbar .lbl{font-size:13px;color:var(--dim)}
-#peqOn{min-width:64px}
-#peqAdd2{background:var(--accSoft);border-color:color-mix(in srgb,var(--acc) 50%,transparent);color:var(--acc);font-weight:700}
-.respwrap{position:relative;border-radius:12px;background:var(--panel2)}
-canvas#resp{position:relative;width:100%;height:280px;display:block;background:transparent;border-radius:12px;touch-action:pan-y}
-@media (max-width:640px){canvas#resp{height:250px}}
-.pchips{display:inline-flex;flex-wrap:wrap;gap:6px}
-.pchips button{min-width:38px;height:36px;padding:0 10px;border-radius:18px;border:2px solid var(--pc);background:transparent;color:var(--text);font-weight:800}
-.pchips button.on{background:var(--pc);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 30%,transparent)}
-#peqList .peq-row:not(.sel){display:none}
-#peqList:empty::before{content:"ยังไม่มีจุด EQ · กด \"+ เพิ่มจุด\" หรือแตะสองครั้งบนกราฟ";display:block;padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--dim);font-size:13px;margin-top:12px}
-.peq-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px;margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
-.peq-head{display:flex;align-items:center;gap:10px;flex:0 0 auto}
-.peq-ctl{flex:1 1 480px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px 18px}
-.peq-row .del{flex:none;color:var(--bad);min-width:40px}
-.peq-row input[type=range]{width:100%;min-width:0;margin:0;height:28px}
-.peq-row input[type=number]{width:100%}
-.ftype{position:relative;width:150px}
-.ftbtn{width:100%;display:flex;align-items:center;gap:6px;padding:4px 8px;text-align:left;white-space:nowrap}
-.ftbtn svg,.ftmenu svg{flex:none;width:40px;height:22px}
-.ftbtn .nm{font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
-.ftmenu{position:absolute;z-index:20;top:calc(100% + 4px);left:0;width:260px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 12px 30px rgba(0,0,0,.4)}
-.ftmenu button{width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:6px 8px;text-align:left}
-.ftmenu button:hover,.ftmenu button.on{background:var(--panel2)}
-.ftmenu b{display:block;font-size:12.5px;font-weight:700}
-.ftmenu small{display:block;font-size:11px;color:var(--dim)}
-.peq-row .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
-.peq-row .f{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:4px 8px;align-items:center;min-width:0}
-.peq-row .f span{font-size:12px;color:var(--dim);grid-column:1/3}
-.peq-row .qv{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
-.peq-row.hot [data-k=gn]{color:var(--bad);border-color:var(--bad);font-weight:700}
-.peq-row.hot .gl{color:var(--bad)!important;font-weight:700}
-.peq-row.hot input[data-k=g]{accent-color:var(--bad)}
-.eqtip{margin:10px 0 0}
-/* ค่าที่บันทึก */
-.presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line)}
-.presets>.note:first-child{flex:1 1 100%;font-size:13px;font-weight:700;color:var(--text)}
-.pslot{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
-.pslot button{border:0;border-radius:0;background:transparent}
-.pslot .pload{min-width:86px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pslot .pload.has{color:var(--text);font-weight:700}
-.pslot .pload:disabled{color:var(--dim);cursor:default}
-.pslot .psave{border-left:1px solid var(--line);font-size:13px;color:var(--acc);font-weight:700}
-.pslot .psave.arm{background:var(--warn);color:#1b1e24}
-.pslot .pname{border-left:1px solid var(--line);font-size:13px;padding:0 10px}
-.pslot .pdel{border-left:1px solid var(--line);font-size:13px;color:var(--bad);font-weight:700}
-.pslot .pdel:disabled{color:var(--dim);font-weight:400;opacity:.35;cursor:default}
-.pslot .pdel.arm{background:var(--bad);color:#fff}
-.pslot input.pnin{width:120px;border:0;border-radius:0;padding:4px 8px;font-size:14px}
-
-/* ---------- การ์ด Main ---------- */
+/* ---------- Main ---------- */
 .master{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:stretch}
-.fader{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 6px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
-.vfader{position:relative;width:52px;height:230px;touch-action:pan-y;outline:none;user-select:none;-webkit-user-select:none}
-.vfader .vf-rail{position:absolute;left:50%;top:9px;bottom:9px;width:8px;margin-left:-4px;border-radius:4px;background:var(--panel3)}
-.vfader .vf-fill{position:absolute;left:50%;bottom:9px;width:8px;margin-left:-4px;border-radius:4px;background:linear-gradient(0deg,var(--acc),var(--ok))}
+.fader{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;border-radius:16px;background:var(--panel2);border:1px solid var(--line)}
+.vfader{position:relative;width:56px;height:230px;touch-action:pan-y;outline:none;user-select:none;-webkit-user-select:none}
+.vfader .vf-rail{position:absolute;left:50%;top:10px;bottom:10px;width:10px;margin-left:-5px;border-radius:5px;background:var(--panel3)}
+.vfader .vf-fill{position:absolute;left:50%;bottom:10px;width:10px;margin-left:-5px;border-radius:5px;background:var(--grad)}
 .vfader .vf-ceil{position:absolute;left:0;right:0;height:2px;background:var(--bad);opacity:.85;display:none}
 .vfader .vf-zero{position:absolute;left:8px;right:8px;height:1px;background:var(--dim);opacity:.6}
-.vfader .vf-thumb{position:absolute;left:3px;width:46px;height:20px;border-radius:6px;background:var(--knob);border:1px solid var(--line);cursor:grab;touch-action:none;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-.vfader .vf-thumb::after{content:"";position:absolute;left:9px;right:9px;top:9px;height:2px;background:var(--panel)}
+.vfader .vf-thumb{position:absolute;left:3px;width:50px;height:22px;border-radius:8px;background:var(--knob);border:1px solid var(--line);cursor:grab;touch-action:none;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.vfader .vf-thumb::after{content:"";position:absolute;left:10px;right:10px;top:10px;height:2px;background:var(--acc)}
 .vfader.drag .vf-thumb{cursor:grabbing;background:var(--acc)}
 .vfader:focus-visible .vf-thumb{box-shadow:0 0 0 3px var(--acc)}
 .mside{display:grid;gap:10px;align-content:start}
-#mute{min-height:52px;font-size:17px;font-weight:800;border-radius:12px}
+#mute{min-height:58px;font-size:18px;font-weight:800;border-radius:16px}
+button.mute.on{background:var(--bad);border-color:var(--bad);color:#fff}
 #resetAll{font-size:13px;color:var(--dim)}
 #resetAll.arm{background:var(--warn);color:#1b1e24;font-weight:700}
-.grbox,.ceilbox{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
-.grbox .cl,.ceilbox .cl{font-size:12px;color:var(--dim)}
+.grbox,.ceilbox{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+.grbox .cl,.ceilbox .cl{font-size:12.5px;color:var(--dim)}
 .grrow{display:grid;grid-template-columns:1fr 64px;gap:6px;align-items:center}
 .grbar{position:relative;height:10px;border-radius:5px;background:var(--panel3);overflow:hidden}
 .grbar div{position:absolute;right:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .08s linear}
 .grbox b{font-size:13px;text-align:right;white-space:nowrap}
 .grbox .cn,.ceilbox .cn{font-size:11.5px;color:var(--dim)}
-.ceilbox .cs{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:6px}
+.ceilbox .cs{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px}
 .ceilbox .cs button{padding:6px 0;font-size:18px;font-weight:800;line-height:1}
 .ceilbox .cs b{text-align:center;font-size:16px;white-space:nowrap;min-width:64px}
 .stereo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .stereo[hidden]{display:none}
 .stereo label.balctl{flex:1 1 240px;grid-template-columns:64px 1fr 110px}
 .stereo label.balctl output{white-space:nowrap}
-#monoBtn.on{background:var(--acc);color:#04202c;font-weight:700}
+#monoBtn.on{background:var(--acc);color:#fff;font-weight:700}
 
-/* ---------- การ์ดทดสอบลำโพง ---------- */
-details.more{margin-top:12px}
-details.more>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:14px;font-weight:600}
-details.more>summary::-webkit-details-marker{display:none}
-details.more>summary::before{content:"▸";color:var(--acc);transition:transform .15s}
-details.more[open]>summary::before{transform:rotate(90deg)}
-details.more>.inner{padding-top:12px}
+/* ---------- ปรับเสียง (EQ) ---------- */
+.peqbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 12px}
+.peqbar .lbl{font-size:13px;color:var(--dim)}
+#peqOn{min-width:64px}
+#peqAdd2{background:var(--grad);border:0;color:#fff;font-weight:800}
+.respwrap{position:relative;border-radius:14px;background:var(--panel2)}
+canvas#resp{position:relative;width:100%;height:290px;display:block;background:transparent;border-radius:14px;touch-action:pan-y}
+@media (max-width:640px){canvas#resp{height:250px}}
+.pchips{display:inline-flex;flex-wrap:wrap;gap:6px}
+.pchips button{min-width:42px;height:40px;padding:0 10px;border-radius:20px;border:2px solid var(--pc);background:transparent;color:var(--text);font-weight:800}
+.pchips button.on{background:var(--pc);color:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--pc) 28%,transparent)}
+#peqList .peq-row:not(.sel){display:none}
+#peqList:empty::before{content:"ยังไม่มีจุดปรับเสียง · กดปุ่ม \"+ เพิ่มจุด\" ด้านบน หรือแตะสองครั้งบนกราฟ";display:block;padding:16px;border:1px dashed var(--line);border-radius:14px;color:var(--dim);font-size:13.5px;margin-top:12px;text-align:center}
+.peq-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px;margin-top:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel2)}
+.peq-head{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.peq-ctl{flex:1 1 480px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px 18px}
+.peq-row .del{flex:none;color:var(--bad);min-width:44px}
+.peq-row input[type=range]{width:100%;min-width:0;margin:0;height:30px}
+.peq-row input[type=number]{width:100%}
+.ftype{position:relative;width:156px}
+.ftbtn{width:100%;display:flex;align-items:center;gap:6px;padding:4px 8px;text-align:left;white-space:nowrap}
+.ftbtn svg,.ftmenu svg{flex:none;width:40px;height:22px}
+.ftbtn .nm{font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+.ftmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:264px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.4)}
+.ftmenu button{width:100%;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:6px 8px;text-align:left}
+.ftmenu button:hover,.ftmenu button.on{background:var(--panel2)}
+.ftmenu b{display:block;font-size:12.5px;font-weight:700}
+.ftmenu small{display:block;font-size:11px;color:var(--dim)}
+.peq-row .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
+.peq-row .f{display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:4px 8px;align-items:center;min-width:0}
+.peq-row .f span{font-size:12.5px;color:var(--dim);grid-column:1/3}
+.peq-row .qv{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
+.peq-row.hot [data-k=gn]{color:var(--bad);border-color:var(--bad);font-weight:700}
+.peq-row.hot .gl{color:var(--bad)!important;font-weight:700}
+.peq-row.hot input[data-k=g]{accent-color:var(--bad)}
+.eqtip{margin:10px 0 0}
+
+/* ---------- เสียงที่บันทึก ---------- */
+.presets{display:grid;gap:10px;margin:0}
+.presets>.note:first-child{display:none}
+.pslot{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:stretch;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel2)}
+.pslot button{border:0;border-radius:0;background:transparent;min-height:56px}
+.pslot .pload{text-align:left;padding:8px 16px;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pslot .pload::before{content:"▶  ";color:var(--acc)}
+.pslot .pload.has{color:var(--text);font-weight:800}
+.pslot .pload:disabled{color:var(--dim);cursor:default}
+.pslot .pload:disabled::before{content:"○  ";color:var(--dim)}
+.pslot .psave{border-left:1px solid var(--line);font-size:14px;color:var(--acc);font-weight:800;padding:0 16px}
+.pslot .psave.arm{background:var(--warn);color:#1b1e24}
+.pslot .pname{border-left:1px solid var(--line);font-size:15px;padding:0 14px}
+.pslot .pdel{border-left:1px solid var(--line);font-size:14px;color:var(--bad);font-weight:700;padding:0 14px}
+.pslot .pdel:disabled{color:var(--dim);font-weight:400;opacity:.35;cursor:default}
+.pslot .pdel.arm{background:var(--bad);color:#fff}
+.pslot input.pnin{width:100%;min-width:0;border:0;border-radius:0;padding:4px 14px;font-size:15px}
+
+/* ---------- ทดสอบลำโพง ---------- */
 .xo3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
-.xocard{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel2);display:grid;gap:8px;min-width:0}
+.xocard{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--panel2);display:grid;gap:8px;min-width:0}
 .xocard.off{opacity:.6}
 .xohead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.xohead b{font-size:15px}
-.xotog{min-width:88px}
+.xohead b{font-size:16px}
+.xotog{min-width:92px}
 .xocard.off .xotog{background:var(--bad);border-color:var(--bad);color:#fff}
-.xorange{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
-.xocard label.ctl{grid-template-columns:56px minmax(0,1fr) 66px}
-.tonerow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-.tonerow .tl{font-size:14px;font-weight:700}
-.tonerow label.ctl{flex:1 1 240px;max-width:360px;grid-template-columns:44px 1fr 56px}
+.xorange{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.xocard label.ctl{grid-template-columns:56px minmax(0,1fr) 68px}
+.tonerow{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.tonerow .tl{font-size:15px;font-weight:800}
+.tonerow label.ctl{flex:1 1 240px;max-width:380px;grid-template-columns:44px 1fr 56px}
 #toneSeg button.on{background:var(--warn);color:#1b1e24;font-weight:700}
-#toneSeg button[data-t=off].on{background:var(--acc);color:#04202c}
-#xoNote{margin-top:10px}
+#toneSeg button[data-t=off].on{background:var(--acc);color:#fff}
 
 /* ---------- ล็อก (ระบบเดิม) ---------- */
-.lockBtn{font-size:12px;padding:4px 10px;margin-left:2px;font-weight:700;min-height:30px}
+.lockBtn{font-size:12.5px;padding:4px 12px;margin-left:2px;font-weight:700;min-height:32px}
 .lockBtn,#lockAll{background:transparent;border:1px solid var(--line);border-radius:999px;font-weight:700}
-.lockBtn.lk,#lockAll.lk{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 70%,transparent);background:color-mix(in srgb,var(--bad) 9%,transparent)}
-.lockBtn.un,#lockAll.un{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 70%,transparent);background:color-mix(in srgb,var(--ok) 9%,transparent)}
+.lockBtn.lk,#lockAll.lk{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 70%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.lockBtn.un,#lockAll.un{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 70%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
 section.locked [inert]{opacity:.45}
 section.locked, section.locked :not(.lockBtn):not(#mute){color:var(--dim)!important}
-section:has(> h2 > .lockBtn){border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
-section.locked, section.locked:has(> h2 > .lockBtn){border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+section:has(> h2 > .lockBtn){border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+section.locked, section.locked:has(> h2 > .lockBtn){border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
 #abBtn{user-select:none;-webkit-user-select:none}
 #abBtn.on{background:var(--warn);color:#1b1e24;font-weight:700}
 
@@ -204,7 +232,7 @@ label.ctl,.peq-row .f{touch-action:pan-y}
 input[type=range].rdrag{accent-color:var(--accR)}
 
 /* ---------- ข้อความสถานะ: จองที่คงที่ หน้าไม่เลื่อนเอง ---------- */
-#hdr,#specInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%;flex:1 1 100%;order:99;display:block;height:1.4em;line-height:1.4em;font-size:12.5px;font-weight:500;color:var(--dim)}
+#hdr,#specInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%;flex:1 1 100%;order:99;display:block;height:1.4em;line-height:1.4em;font-size:13px;font-weight:600;color:var(--dim)}
 #lvTxt,#grTxt{display:inline-block;height:1.4em;line-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 #grNote,#ceilNote,#presetNote,#toneNote,#xoNote,#boxNote{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;height:2.8em;line-height:1.4em}
 #presetNote,#toneNote{flex:1 1 100%}
@@ -214,189 +242,232 @@ input[type=range].rdrag{accent-color:var(--accR)}
 .geq{display:grid;grid-template-columns:repeat(31,minmax(18px,1fr));gap:2px;overflow-x:auto}
 .band{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:18px}
 .band input{writing-mode:vertical-lr;direction:rtl;width:18px;height:150px;margin:0}
-.cfg{display:grid;gap:8px}
 
+/* ---------- คอม: หน้าหลักแบ่ง 2 คอลัมน์ ---------- */
+@media (min-width:900px){
+  .tab[data-tab=home]{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  .tab[data-tab=home]>.pagehead,.tab[data-tab=home]>.warns,.tab[data-tab=home]>#boxPanel{grid-column:1/-1}
+}
 @media (max-width:640px){
-  header{padding:8px 12px;position:static}   /* มือถือ: แถบบนไม่ค้าง ให้กราฟมีที่มากขึ้น */
+  header{padding:8px 12px}
   .hrow2{flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .hrow2::-webkit-scrollbar{display:none}
   .hrow2 .pill{flex:0 0 auto;max-width:none}
-  header .tools button,header .tools a{font-size:12px;padding:5px 9px;min-height:32px;white-space:nowrap}
-  main{padding:12px 12px 48px;gap:12px}
-  section{padding:14px;border-radius:14px}
+  header .tools button,header .tools a{font-size:12px;padding:5px 9px;min-height:32px}
+  main{padding:12px 12px 40px}
+  section{padding:15px;border-radius:18px}
   label.ctl{grid-template-columns:70px 1fr 60px}
-  .master{grid-template-columns:auto minmax(0,1fr)}
   .vfader{height:210px}
+  .pagehead h2{font-size:20px}
 }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">EQ</span><h1>EQ Box</h1></div>
+  <div class="brand"><span class="logo">EQ</span><div><h1>EQ Box</h1><small>กล่องปรับเสียงบลูทูธ</small></div></div>
   <span id="ipWrap" class="row hide"><button id="connBtn">เชื่อมต่อกล่อง</button><button id="connCom" class="hide" title="ต่อผ่านสาย USB แทน BLE">พอร์ต COM</button></span>
   <div class="hrow2">
-  <span class="pill" id="stSrc">ไม่ได้เชื่อมต่อ</span>
-  <span class="pill" id="stLink"></span>
-  <span class="spacer"></span>
-  <div class="tools">
-    <button id="lockAll" title="ล็อกทุกส่วนที่ปรับเสียงได้ กันมือไปโดน (Mute ยังกดได้เสมอ)">🔒 ล็อกทั้งหมด</button>
-    <a id="guideLink" href="https://weewinxd93-collab.github.io/eq-box/guide.html" target="_blank" rel="noopener" class="pill" style="text-decoration:none" title="คู่มือการใช้งานภาษาไทย">📖 คู่มือ</a>
-    <button id="themeBtn" title="เปลี่ยนธีมหน้าเว็บ: อัตโนมัติ (ตามเครื่อง) / สว่าง / มืด">ธีม: อัตโนมัติ</button>
-  </div>
+    <span class="pill" id="stSrc">ไม่ได้เชื่อมต่อ</span>
+    <span class="pill" id="stLink"></span>
+    <span class="spacer"></span>
+    <div class="tools">
+      <button id="lockAll" title="ล็อกทุกส่วนที่ปรับเสียงได้ กันมือไปโดน (Mute ยังกดได้เสมอ)">🔒 ล็อกทั้งหมด</button>
+      <a id="guideLink" href="https://weewinxd93-collab.github.io/eq-box/guide.html" target="_blank" rel="noopener" class="pill" style="text-decoration:none" title="คู่มือการใช้งานภาษาไทย">📖 คู่มือ</a>
+      <button id="themeBtn" title="เปลี่ยนธีมหน้าเว็บ: อัตโนมัติ (ตามเครื่อง) / สว่าง / มืด">ธีม: อัตโนมัติ</button>
+    </div>
   </div>
 </header>
 
+<nav class="tabs" id="tabs" aria-label="เมนู">
+  <button data-tab="home" class="on"><span class="ic">🏠</span><span>หน้าหลัก</span></button>
+  <button data-tab="eq"><span class="ic">🎚️</span><span>ปรับเสียง</span></button>
+  <button data-tab="presets"><span class="ic">💾</span><span>เสียงที่บันทึก</span></button>
+  <button data-tab="test"><span class="ic">🔊</span><span>ทดสอบลำโพง</span><span class="dot"></span></button>
+</nav>
+
 <main>
-<!-- โหมดทดสอบบนคอมถอดออกจากหน้าแล้ว (ซ่อนไว้ให้โค้ดเดิมยังทำงานได้) -->
+<!-- โหมดทดสอบบนคอมถอดออกแล้ว (ซ่อนไว้ให้โค้ดเดิมทำงานได้) -->
 <section id="pcPanel" class="hide" hidden>
   <h2>เสียงทดสอบ</h2>
-  <div class="row">
-    <input type="file" id="file" accept="audio/*">
-    <button id="play" disabled>▶ เล่น</button>
-    <button id="mic">ไมโครโฟน</button>
-    <button id="bypass">Bypass (A/B)</button>
-    <span class="note" id="engNote"></span>
-  </div>
+  <div class="row"><input type="file" id="file" accept="audio/*"><button id="play" disabled>▶ เล่น</button><button id="mic">ไมโครโฟน</button><button id="bypass">Bypass</button><span class="note" id="engNote"></span></div>
 </section>
 
-<section id="boxPanel" class="hide">
-  <h2>เริ่มใช้งาน</h2>
-  <p class="sub">กด <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b> ในรายการ · Android ใช้ Chrome · iPhone ใช้แอป Bluefy · คอมใช้ Chrome หรือ Edge (ปุ่ม "พอร์ต COM" = ต่อผ่านสาย USB)</p>
-  <span class="note" id="boxNote"></span>
-</section>
-
-<div class="colL">
-<section class="eqcard">
-  <h2>ปรับเสียง (EQ)
-    <span class="legend"><b style="background:var(--acc)"></b>L<b style="background:var(--accR)"></b>R</span>
-    <span class="spacer"></span>
-    <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะ Main / Mute / เพดานเสียง)">รีเซ็ต EQ</button>
-    <button id="abBtn" hidden title="ฟังเสียงต้นฉบับ">A/B ฟังต้นฉบับ</button>
-    <button id="hrBtn" hidden>กันเสียงแตก</button>
-    <span id="hdr">เผื่อที่ 12 dB</span>
-  </h2>
-  <p class="sub">แตะเลขจุดด้านล่าง หรือแตะจุดบนกราฟ แล้วลากเพื่อปรับ · แตะสองครั้งที่ว่างบนกราฟ = เพิ่มจุดตรงนั้น</p>
-  <div class="peqbar">
-    <span class="pchips" id="peqChips"></span>
-    <button id="peqAdd2" title="เพิ่มจุด EQ (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด</button>
-    <button id="peqAdd" hidden>+ เพิ่มจุด</button>
-    <span class="spacer"></span>
-    <span class="lbl">EQ</span><button id="peqOn" title="ปิด = ฟังแบบไม่มี EQ ชั่วคราว">เปิด</button>
-    <span class="note" id="peqCount"></span>
+<!-- ===== แท็บ 1: หน้าหลัก ===== -->
+<div class="tab" data-tab="home">
+  <div class="pagehead"><h2>หน้าหลัก</h2><p>เชื่อมต่อกล่อง ดูความดังที่ออกลำโพง และคุมความดังรวม</p></div>
+  <div class="warns">
+    <div class="warnbar" id="muteWarn">🔇 ปิดเสียงอยู่ (Mute) · ลำโพงจะเงียบ <button data-unmute>เปิดเสียง</button></div>
+    <div class="warnbar" id="xoWarn">⚠️ ตัดเสียงบางช่องอยู่ (ทดสอบลำโพง) · เสียงจะไม่ครบ <button data-go="test">ไปดู</button></div>
   </div>
-  <div class="respwrap"><canvas id="resp"></canvas></div>
-  <div id="peqList"></div>
-  <div class="note eqtip">คอม: หมุนล้อเมาส์บนจุด = เปลี่ยนความกว้าง (Q)</div>
-  <div class="presets" id="presets">
-    <span class="note">เสียงที่บันทึกไว้ · กดชื่อช่องเพื่อเรียกใช้</span>
-    <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pname" data-n="1" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
-    <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pname" data-n="2" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
-    <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pname" data-n="3" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
-    <span class="note" id="presetNote"></span>
-  </div>
-</section>
 
-<section class="testcard">
-  <h2>ทดสอบลำโพง
-    <span class="spacer"></span>
-    <button id="xoAll">เปิดครบทุกช่อง</button>
-    <button id="xoReset" title="เปิดครบทุกช่อง และจุดตัดกลับเป็น 250 Hz / 3 kHz">รีเซ็ต</button>
-  </h2>
-  <p class="sub">ใช้ตอนเช็คลำโพงทีละย่าน (เบส/กลาง/แหลม) · ใช้งานปกติให้เปิดครบทุกช่อง</p>
-  <div class="note" id="xoNote"></div>
-  <details class="more">
-    <summary>แยกเสียงเบส / กลาง / แหลม และเสียงทดสอบ</summary>
-    <div class="inner">
-      <div class="xo3">
-        <div class="xocard" data-b="0">
-          <div class="xohead"><b>เบส</b><button class="xotog">เปิด</button></div>
-          <div class="xorange" id="xr0"></div>
-          <label class="ctl">ตัดบน <input type="range" id="xlo" min="0" max="1000" step="1"><output id="xloV"></output></label>
+  <section id="boxPanel" class="hide">
+    <h2>เชื่อมต่อกล่อง</h2>
+    <div class="okline">เชื่อมต่อกล่องแล้ว พร้อมใช้งาน</div>
+    <p class="sub">ทำครั้งแรกตามนี้ (ครั้งต่อไปกดปุ่มเดียว)</p>
+    <ol class="howto">
+      <li><span>เสียบไฟกล่อง แล้ว<b>ต่อบลูทูธ "EQ-Box"</b> ในมือถือ เพื่อเล่นเพลงผ่านกล่อง</span></li>
+      <li><span>กดปุ่มสีม่วง <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b> ในรายการ</span></li>
+      <li><span>เมื่อขึ้น ✓ เชื่อมต่อแล้ว ไปแท็บ <b>🎚️ ปรับเสียง</b> เพื่อปรับเบส กลาง แหลม</span></li>
+    </ol>
+    <p class="note" style="margin:10px 0 0">Android ใช้ Chrome · iPhone ใช้แอป Bluefy · คอมใช้ Chrome/Edge · ปุ่ม "พอร์ต COM" = ต่อผ่านสาย USB</p>
+    <span class="note" id="boxNote"></span>
+  </section>
+
+  <section class="speccard">
+    <h2>เสียงที่ออกตอนนี้
+      <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
+      <span class="spacer"></span>
+      <button id="specBtn" title="ปิดกราฟ = กล่องหยุดส่งข้อมูลกราฟทางบลูทูธ วิทยุมือถือว่างที่สุด เพลงเสถียรที่สุด">กราฟ: เปิด</button>
+      <span id="specInfo">ยังไม่มีสัญญาณ</span>
+    </h2>
+    <p class="sub">แถบสี: <b style="color:var(--ok)">เขียว</b> = ปลอดภัย · <b style="color:var(--warn)">เหลือง</b> = ใกล้เต็ม · <b style="color:var(--bad)">แดง</b> = เสี่ยงแตก</p>
+    <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
+    <canvas id="spec"></canvas>
+    <div class="note" id="specNote" style="margin-top:8px"></div>
+  </section>
+
+  <section class="maincard">
+    <h2>ความดังรวม</h2>
+    <p class="sub">ลากปุ่มเฟดเดอร์ขึ้นลง · แนะนำให้อยู่ราว 0 dB แล้วไปเพิ่มเสียงที่แอมป์</p>
+    <div class="master">
+      <div class="fader">
+        <div class="vfader" id="fader" role="slider" tabindex="0" aria-label="Main" aria-valuemin="-60" aria-valuemax="10" title="จับปุ่มแล้วลากเพื่อปรับ (แตะรางไม่เปลี่ยนค่า)">
+          <div class="vf-rail"></div><div class="vf-fill"></div><div class="vf-zero"></div><div class="vf-ceil" title="เพดาน: ดันเกินเส้นนี้ไม่ได้"></div><div class="vf-thumb"></div>
         </div>
-        <div class="xocard" data-b="1">
-          <div class="xohead"><b>กลาง</b><button class="xotog">เปิด</button></div>
-          <div class="xorange" id="xr1"></div>
-          <label class="ctl">ตัดล่าง <input type="range" id="mlo" min="0" max="1000" step="1"><output id="mloV"></output></label>
-          <label class="ctl">ตัดบน <input type="range" id="mhi" min="0" max="1000" step="1"><output id="mhiV"></output></label>
-        </div>
-        <div class="xocard" data-b="2">
-          <div class="xohead"><b>แหลม</b><button class="xotog">เปิด</button></div>
-          <div class="xorange" id="xr2"></div>
-          <label class="ctl">ตัดล่าง <input type="range" id="xhi" min="0" max="1000" step="1"><output id="xhiV"></output></label>
-        </div>
+        <span class="big" id="faderV"></span>
       </div>
-      <div class="tonerow" title="เสียงทดสอบเล่นในกล่องแทนเพลง · เริ่มเบาและค่อย ๆ ดังขึ้น · ปิดเองถ้าหน้าเว็บหลุด">
-        <span class="tl">เสียงทดสอบในกล่อง</span>
-        <span class="seg" id="toneSeg"><button data-t="off" class="on">ปิด</button><button data-t="pink">พิงก์นอยส์</button><button data-t="sweep">กวาดความถี่</button></span>
-        <label class="ctl">ระดับ <input type="range" id="toneLvl" min="-40" max="-12" step="1" value="-30"><output id="toneLvlV">-30 dB</output></label>
-        <span class="note" id="toneNote">ใช้คู่กับปุ่มเปิด/ตัดเสียงของแต่ละช่อง เพื่อฟังลำโพงทีละย่าน</span>
+      <div class="mside">
+        <button id="mute" class="mute">🔇 ปิดเสียง (Mute)</button>
+        <div class="grbox" title="ลิมิตเตอร์กำลังกดเสียงลงกี่ dB · 0 = ไม่ได้กด">
+          <span class="cl">ตัวกันเสียงแตก (ลิมิตเตอร์) กดลง</span>
+          <div class="grrow"><div class="grbar"><div id="grFill"></div></div><b id="grTxt">0 dB</b></div>
+          <span class="cn" id="grNote"></span>
+        </div>
+        <div class="ceilbox" title="ความดังรวมดันขึ้นได้ไม่เกินค่านี้ · กด + แล้วเสียงไม่ดังขึ้นเอง">
+          <span class="cl">ดันได้สูงสุด (เพดาน)</span>
+          <div class="cs"><button id="ceilDn" aria-label="ลดเพดาน">−</button><b id="ceilV">—</b><button id="ceilUp" aria-label="เพิ่มเพดาน">+</button></div>
+          <span class="cn" id="ceilNote"></span>
+        </div>
+        <button id="resetAll">รีเซ็ตทั้งหมด</button>
       </div>
     </div>
-  </details>
-</section>
+    <div class="stereo">
+      <button id="monoBtn" title="รวมเสียงซ้าย+ขวาเป็นเสียงเดียว · ใช้เมื่อมีลำโพงตัวเดียว หรือวางลำโพงห่างกันกลางแจ้ง">Mono: ปิด</button>
+      <label class="ctl balctl" title="ลากไปทางไหน ฝั่งนั้นเด่น">ซ้าย/ขวา <input type="range" id="bal" min="-12" max="12" step="0.5" value="0"><output id="balV">กลาง</output></label>
+    </div>
+    <div class="stereo bassrow" hidden>
+      <button id="bassBtn">คุมเบสอัตโนมัติ</button>
+      <label class="ctl balctl">เบสดังสุด <input type="range" id="bassThr" min="-30" max="0" step="1" value="-10"><output id="bassThrV">-10 dB</output></label>
+      <span class="note" id="bassGr"></span>
+    </div>
+    <div class="stereo" hidden>
+      <button id="subBtn">ตัดเบสลึก</button><button id="baBtn" hidden>เบสอัตโนมัติ</button><button id="agcBtn">AGC</button>
+      <span class="note" id="agcV"></span> <span class="note" id="baV"></span>
+    </div>
+    <div class="stereo" hidden>
+      <label class="ctl balctl">ส่งออกดังสุด <input type="range" id="outMax" min="-30" max="0" step="1" value="0"><output id="outMaxV">0 dB</output></label>
+    </div>
+  </section>
 </div>
 
-<div class="colR">
-<section class="speccard">
-  <h2>เสียงที่ออกตอนนี้
-    <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
-    <span class="spacer"></span>
-    <button id="specBtn" title="ปิดกราฟ = กล่องหยุดส่งข้อมูลกราฟทางบลูทูธ วิทยุมือถือว่างที่สุด เพลงเสถียรที่สุด">กราฟ: เปิด</button>
-    <span id="specInfo">ยังไม่มีสัญญาณ</span>
-  </h2>
-  <p class="sub">แถบสีบอกความดังที่ส่งออกลำโพง: เขียว = ปลอดภัย · เหลือง = ใกล้เต็ม · แดง = เสี่ยงแตก</p>
-  <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
-  <canvas id="spec"></canvas>
-  <div class="note" id="specNote" style="margin-top:8px"></div>
-</section>
-
-<section class="maincard">
-  <h2>ความดังรวม (Main)</h2>
-  <p class="sub">จับปุ่มเฟดเดอร์แล้วลาก · ให้อยู่ราว 0 dB แล้วไปเพิ่มเสียงที่แอมป์</p>
-  <div class="master">
-    <div class="fader">
-      <div class="vfader" id="fader" role="slider" tabindex="0" aria-label="Main" aria-valuemin="-60" aria-valuemax="10" title="จับปุ่มแล้วลากเพื่อปรับ (แตะรางไม่เปลี่ยนค่า)">
-        <div class="vf-rail"></div><div class="vf-fill"></div><div class="vf-zero"></div><div class="vf-ceil" title="เพดาน: Main ดันเกินเส้นนี้ไม่ได้"></div><div class="vf-thumb"></div>
-      </div>
-      <span class="big" id="faderV"></span>
+<!-- ===== แท็บ 2: ปรับเสียง ===== -->
+<div class="tab" data-tab="eq" hidden>
+  <div class="pagehead"><h2>ปรับเสียง</h2><p>เพิ่มหรือลดเสียงทีละย่าน เช่น ดันเบส ลดเสียงอู้ เพิ่มเสียงแหลม</p></div>
+  <div class="warns">
+    <div class="warnbar" id="muteWarn2">🔇 ปิดเสียงอยู่ (Mute) <button data-unmute>เปิดเสียง</button></div>
+  </div>
+  <ol class="howto">
+    <li><span>กด <b>🔒 ล็อกอยู่</b> ให้เป็น 🔓 ปรับได้ ก่อน (กันมือไปโดน)</span></li>
+    <li><span>กด <b>"+ เพิ่มจุด"</b> หรือแตะสองครั้งบนกราฟตรงย่านที่อยากปรับ · ซ้าย = เบส · กลาง = เสียงร้อง · ขวา = แหลม</span></li>
+    <li><span><b>ลากจุดขึ้น</b> = ดังขึ้น · <b>ลากลง</b> = เบาลง · ลากซ้ายขวา = เปลี่ยนย่าน · ปรับละเอียดได้ที่ช่องด้านล่างกราฟ</span></li>
+  </ol>
+  <section class="eqcard">
+    <h2>EQ
+      <span class="legend"><b style="background:var(--acc)"></b>ซ้าย<b style="background:var(--accR)"></b>ขวา</span>
+      <span class="spacer"></span>
+      <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะความดังรวม / Mute)">รีเซ็ต EQ</button>
+      <button id="abBtn" hidden title="ฟังเสียงต้นฉบับ">A/B</button>
+      <button id="hrBtn" hidden>กันเสียงแตก</button>
+      <span id="hdr">เผื่อที่ 12 dB</span>
+    </h2>
+    <div class="peqbar" style="margin-top:12px">
+      <span class="pchips" id="peqChips"></span>
+      <button id="peqAdd2" title="เพิ่มจุด (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด</button>
+      <button id="peqAdd" hidden>+ เพิ่มจุด</button>
+      <span class="spacer"></span>
+      <span class="lbl">EQ</span><button id="peqOn" title="ปิด = ฟังแบบไม่มี EQ ชั่วคราว">เปิด</button>
+      <span class="note" id="peqCount"></span>
     </div>
-    <div class="mside">
-      <button id="mute" class="mute">🔇 Mute</button>
-      <div class="grbox" title="ลิมิตเตอร์กำลังกดเสียงลงกี่ dB · 0 = ไม่ได้กด · ถ้ากดเกิน 3 dB บ่อย ๆ ให้ลด EQ ที่ดันไว้">
-        <span class="cl">ลิมิตเตอร์กดเสียง</span>
-        <div class="grrow"><div class="grbar"><div id="grFill"></div></div><b id="grTxt">0 dB</b></div>
-        <span class="cn" id="grNote"></span>
-      </div>
-      <div class="ceilbox" title="Main ดันขึ้นได้ไม่เกินค่านี้ · กด + แล้วเสียงไม่ดังขึ้นเอง ต้องดัน Main เอง">
-        <span class="cl">เพดาน Main (ดันได้สูงสุด)</span>
-        <div class="cs"><button id="ceilDn" aria-label="ลดเพดาน">−</button><b id="ceilV">—</b><button id="ceilUp" aria-label="เพิ่มเพดาน">+</button></div>
-        <span class="cn" id="ceilNote"></span>
-      </div>
-      <button id="resetAll">รีเซ็ตทั้งหมด</button>
-    </div>
-  </div>
-  <div class="stereo">
-    <button id="monoBtn" title="รวมเสียงซ้าย+ขวาเป็นเสียงเดียว · ใช้เมื่อมีลำโพงตัวเดียว หรือวางลำโพงห่างกันกลางแจ้ง">Mono: ปิด</button>
-    <label class="ctl balctl" title="ลากไปทางไหน ฝั่งนั้นเด่น (ลดเสียงอีกฝั่งลง ไม่เพิ่มเสียงฝั่งใด)">บาลานซ์ <input type="range" id="bal" min="-12" max="12" step="0.5" value="0"><output id="balV">กลาง</output></label>
-  </div>
-  <div class="stereo bassrow" hidden>
-    <button id="bassBtn">คุมเบสอัตโนมัติ</button>
-    <label class="ctl balctl">เบสดังสุด <input type="range" id="bassThr" min="-30" max="0" step="1" value="-10"><output id="bassThrV">-10 dB</output></label>
-    <span class="note" id="bassGr"></span>
-  </div>
-  <div class="stereo" hidden>
-    <button id="subBtn">ตัดเบสลึก</button>
-    <button id="baBtn" hidden>เบสอัตโนมัติ</button>
-    <button id="agcBtn">AGC</button>
-    <span class="note" id="agcV"></span> <span class="note" id="baV"></span>
-  </div>
-  <div class="stereo" hidden>
-    <label class="ctl balctl">ส่งออกดังสุด <input type="range" id="outMax" min="-30" max="0" step="1" value="0"><output id="outMaxV">0 dB</output></label>
-  </div>
-</section>
+    <div class="respwrap"><canvas id="resp"></canvas></div>
+    <div id="peqList"></div>
+    <div class="note eqtip">คอม: หมุนล้อเมาส์บนจุด = เปลี่ยนความกว้าง · ปรับเสร็จแล้วอย่าลืมบันทึกในแท็บ 💾 เสียงที่บันทึก</div>
+  </section>
 </div>
 
-<section id="toneSec" hidden>   <!-- ถอดออกแล้ว: ใช้ PEQ แทน -->
+<!-- ===== แท็บ 3: เสียงที่บันทึก ===== -->
+<div class="tab" data-tab="presets" hidden>
+  <div class="pagehead"><h2>เสียงที่บันทึก</h2><p>เก็บค่าที่ปรับไว้ได้ 3 ชุด เช่น "งานกลางแจ้ง" "ในบ้าน" แล้วกดเรียกใช้ได้ทันที</p></div>
+  <ol class="howto">
+    <li><span>ปรับเสียงให้ถูกใจในแท็บ <b>🎚️ ปรับเสียง</b> ก่อน</span></li>
+    <li><span>กด <b>"บันทึก"</b> ที่ช่องที่ต้องการ (กด 2 ครั้งเพื่อยืนยัน) · กด <b>✎</b> เพื่อตั้งชื่อ</span></li>
+    <li><span>ครั้งหน้า <b>กดชื่อช่อง</b> เพื่อเรียกเสียงนั้นกลับมา (ความดังรวมไม่เปลี่ยน)</span></li>
+  </ol>
+  <section class="presetcard">
+    <h2>ช่องบันทึก</h2>
+    <p class="sub">บันทึกไว้ในกล่อง ปิดเครื่องแล้วก็ยังอยู่</p>
+    <div class="presets" id="presets">
+      <span class="note">ค่าที่บันทึก</span>
+      <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pname" data-n="1" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
+      <div class="pslot"><button class="pload" data-n="2">ช่อง 2</button><button class="psave" data-n="2">บันทึก</button><button class="pname" data-n="2" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="2" title="ลบช่องนี้">ลบ</button></div>
+      <div class="pslot"><button class="pload" data-n="3">ช่อง 3</button><button class="psave" data-n="3">บันทึก</button><button class="pname" data-n="3" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="3" title="ลบช่องนี้">ลบ</button></div>
+      <span class="note" id="presetNote"></span>
+    </div>
+  </section>
+</div>
+
+<!-- ===== แท็บ 4: ทดสอบลำโพง ===== -->
+<div class="tab" data-tab="test" hidden>
+  <div class="pagehead"><h2>ทดสอบลำโพง</h2><p>ฟังลำโพงทีละย่าน (เบส / กลาง / แหลม) เพื่อเช็คว่าดอกไหนดังหรือเสีย</p></div>
+  <ol class="howto">
+    <li><span>กด <b>"ตัด"</b> ช่องที่ไม่อยากฟัง เช่น ฟังเฉพาะเบส = ตัดกลางกับแหลม</span></li>
+    <li><span>เปิดเพลง หรือใช้ <b>เสียงทดสอบในกล่อง</b> (พิงก์นอยส์) เริ่มเบาแล้วค่อยเพิ่ม</span></li>
+    <li><span>เสร็จแล้วกด <b>"เปิดครบทุกช่อง"</b> ทุกครั้ง ไม่งั้นเสียงจะไม่ครบ</span></li>
+  </ol>
+  <section class="testcard">
+    <h2>แยกเสียง 3 ย่าน
+      <span class="spacer"></span>
+      <button id="xoAll">เปิดครบทุกช่อง</button>
+      <button id="xoReset" title="เปิดครบทุกช่อง และจุดตัดกลับเป็น 250 Hz / 3 kHz">รีเซ็ต</button>
+    </h2>
+    <div class="note" id="xoNote" style="margin:6px 0 10px"></div>
+    <div class="xo3">
+      <div class="xocard" data-b="0">
+        <div class="xohead"><b>เบส</b><button class="xotog">เปิด</button></div>
+        <div class="xorange" id="xr0"></div>
+        <label class="ctl">ตัดบน <input type="range" id="xlo" min="0" max="1000" step="1"><output id="xloV"></output></label>
+      </div>
+      <div class="xocard" data-b="1">
+        <div class="xohead"><b>กลาง</b><button class="xotog">เปิด</button></div>
+        <div class="xorange" id="xr1"></div>
+        <label class="ctl">ตัดล่าง <input type="range" id="mlo" min="0" max="1000" step="1"><output id="mloV"></output></label>
+        <label class="ctl">ตัดบน <input type="range" id="mhi" min="0" max="1000" step="1"><output id="mhiV"></output></label>
+      </div>
+      <div class="xocard" data-b="2">
+        <div class="xohead"><b>แหลม</b><button class="xotog">เปิด</button></div>
+        <div class="xorange" id="xr2"></div>
+        <label class="ctl">ตัดล่าง <input type="range" id="xhi" min="0" max="1000" step="1"><output id="xhiV"></output></label>
+      </div>
+    </div>
+    <div class="stereo tonerow" title="เสียงทดสอบเล่นในกล่องแทนเพลง · เริ่มเบาและค่อย ๆ ดังขึ้น · ปิดเองถ้าหน้าเว็บหลุด">
+      <span class="tl">เสียงทดสอบในกล่อง</span>
+      <span class="seg" id="toneSeg"><button data-t="off" class="on">ปิด</button><button data-t="pink">พิงก์นอยส์</button><button data-t="sweep">กวาดความถี่</button></span>
+      <label class="ctl">ระดับ <input type="range" id="toneLvl" min="-40" max="-12" step="1" value="-30"><output id="toneLvlV">-30 dB</output></label>
+      <span class="note" id="toneNote">ใช้คู่กับปุ่มเปิด/ตัดเสียงของแต่ละช่อง เพื่อฟังลำโพงทีละย่าน</span>
+    </div>
+  </section>
+</div>
+
+<section id="toneSec" hidden>   <!-- ถอดออกแล้ว: ใช้ EQ แทน -->
   <h2>TONE <button id="toneReset">รีเซ็ต</button></h2>
   <label class="ctl">เบส <input type="range" id="tb" min="-10" max="10" step="0.5"><output id="tbV"></output></label>
   <label class="ctl">ความถี่ <input type="range" id="tbf" min="0" max="1000" step="1"><output id="tbfV"></output></label>
@@ -405,7 +476,6 @@ input[type=range].rdrag{accent-color:var(--accR)}
   <label class="ctl">แหลม <input type="range" id="tt" min="-10" max="10" step="0.5"><output id="ttV"></output></label>
   <label class="ctl">ความถี่ <input type="range" id="ttf" min="0" max="1000" step="1"><output id="ttfV"></output></label>
 </section>
-
 <section id="geqSec" hidden>   <!-- GEQ ถอดออกแล้ว -->
   <h2>GEQ <button id="geqOn">เปิด</button>
     <span class="seg" id="chSeg"><button data-ch="L" class="on">L</button><button data-ch="R">R</button></span>
@@ -2180,6 +2250,38 @@ presetRefresh();
 setMode('box');   // ใช้กับกล่องอย่างเดียว
 autoConnect();
 window.__eq = { get mix() { return mix; }, EQ, setSpectrum };
+})();
+</script>
+<!-- ชั้นหน้าตา (แท็บ + แถบเตือน): ไม่แตะระบบเสียง/การเชื่อมต่อ แค่สลับหน้าและดูสถานะจากปุ่มเดิม -->
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const tabs = [...document.querySelectorAll('nav.tabs button')], panes = [...document.querySelectorAll('main > .tab')];
+  function go(t, scroll) {
+    panes.forEach(p => { p.hidden = p.dataset.tab !== t; });
+    tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    try { localStorage.setItem('ui_tab', t); } catch (e) {}
+    if (scroll !== false) window.scrollTo(0, 0);
+    window.dispatchEvent(new Event('resize'));   // กราฟในแท็บที่เพิ่งเปิดวาดใหม่ตามขนาดจริง
+  }
+  tabs.forEach(b => { b.onclick = () => go(b.dataset.tab); });
+  document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(b.dataset.go); });
+  document.querySelectorAll('[data-unmute]').forEach(b => { b.onclick = () => { const m = $('mute'); if (m.classList.contains('on')) m.click(); }; });
+  let t0 = 'home';
+  try { t0 = localStorage.getItem('ui_tab') || 'home'; } catch (e) {}
+  if (!tabs.some(b => b.dataset.tab === t0)) t0 = 'home';
+  go(t0, false);
+  // สถานะสำหรับแถบเตือน/หน้าตา: อ่านจากปุ่มและข้อความเดิม (เฝ้าดูเฉพาะ 3 จุด ไม่ทั้งหน้า)
+  const sync = () => {
+    document.body.classList.toggle('connected', /ตัดการเชื่อมต่อ/.test($('connBtn').textContent));
+    document.body.classList.toggle('muted', $('mute').classList.contains('on'));
+    const xo = $('xoNote').textContent || '';
+    document.body.classList.toggle('xocut', xo !== '' && !/^เปิดครบ/.test(xo));
+  };
+  new MutationObserver(sync).observe($('connBtn'), { childList: true, characterData: true, subtree: true });
+  new MutationObserver(sync).observe($('mute'), { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sync).observe($('xoNote'), { childList: true, characterData: true, subtree: true });
+  sync();
 })();
 </script>
 </body>
