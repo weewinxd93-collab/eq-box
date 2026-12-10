@@ -217,7 +217,7 @@ canvas#resp{position:relative;width:100%;height:290px;display:block;background:t
 .ftmenu small{display:block;font-size:11px;color:var(--dim)}
 .peq-row .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
 .peq-row .f{display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:4px 8px;align-items:center;min-width:0}
-.peq-row .f span{font-size:12.5px;color:var(--dim);grid-column:1/3}
+.peq-row .f span{font-size:12.5px;color:var(--dim);grid-column:1/3;display:block;height:1.5em;line-height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}   /* หัวข้อช่องบรรทัดเดียวเสมอ: คำเตือนขึ้น/หาย หน้าไม่เลื่อน */
 .peq-row .qv{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
 .peq-row.hot [data-k=gn]{color:var(--bad);border-color:var(--bad);font-weight:700}
 .peq-row.hot .gl{color:var(--bad)!important;font-weight:700}
@@ -1877,7 +1877,8 @@ function renderPeq() {
       if (rDrag?.el !== qe) qe.value = Math.round(tfPos(Math.min(hi, Math.max(lo, p.q)), lo, hi, d) * 1000);
       q('.ql').textContent = (SHELFISH.has(p.t) ? 'ความชัน' : 'ความกว้าง') + ' (' + qWord(p.t, p.q) + ')'; q('.qv').textContent = 'Q ' + p.q; }
     const hot = gOk && p.g > EQ.FIXED_HR; row.classList.toggle('hot', hot);   // เกินที่เผื่อ 12 dB = ลิมิตเตอร์เริ่มช่วย
-    q('.gl').textContent = hot ? 'เกน (dB) ⚠ เกิน +' + EQ.FIXED_HR + ' ลิมิตเตอร์ช่วยกันแตก' : 'เกน (dB)';
+    q('.gl').textContent = hot ? 'เกน (dB) ⚠ เกิน +' + EQ.FIXED_HR : 'เกน (dB)';   // สั้น บรรทัดเดียว (ข้อความยาวทำให้ตัดบรรทัด หน้าเลื่อน)
+    q('.gl').title = hot ? 'เกินที่เผื่อ ' + EQ.FIXED_HR + ' dB · ตัวกันเสียงแตก (ลิมิตเตอร์) ช่วยกดพีกกันแตก' : '';
     q('[data-k=g]').value = p.g; q('[data-k=g]').disabled = !gOk;
     if (document.activeElement !== q('[data-k=gn]')) q('[data-k=gn]').value = p.g; q('[data-k=gn]').disabled = !gOk;
   });
