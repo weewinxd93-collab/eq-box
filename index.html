@@ -163,6 +163,11 @@ label.ctl,.peq-row .f{touch-action:pan-y}    /* แถบแนวนอน: ล
 input[type=range].rdrag{accent-color:var(--accR)}
 /* ข้อความสถานะที่เปลี่ยนตลอด: บรรทัดเดียวเสมอ ไม่ให้ความสูงหน้าเปลี่ยนไปมา */
 #hdr,#specInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%;flex:0 1 auto}
+/* ข้อความแจ้งเตือน/สถานะ: จองที่ไว้คงที่ → ข้อความขึ้น/หาย/ยาวขึ้น หน้าเว็บไม่เลื่อนเอง */
+#hdr,#specInfo{flex:1 1 100%;order:99;display:block;height:1.4em;line-height:1.4em}
+#lvTxt,#grTxt{display:inline-block;height:1.4em;line-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+#grNote,#ceilNote,#presetNote,#toneNote,#xoNote,#boxNote{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;height:2.8em;line-height:1.4em}
+#presetNote,#toneNote{flex:1 1 100%}   /* อยู่ในแถวที่ตัดบรรทัดได้: ให้มีบรรทัดของตัวเองเสมอ ไม่กระโดดขึ้นลงตามความยาวข้อความ */
 header .pill{max-width:46vw}
 .big{font-size:20px;font-variant-numeric:tabular-nums}
 .note{font-size:12px;color:var(--dim)}
@@ -1584,6 +1589,10 @@ const rEnd = e => { if (rDrag && e.pointerId === rDrag.id) { rDrag.el.classList.
 document.addEventListener('pointerup', rEnd, true);
 document.addEventListener('touchstart', e => {
   if (rDrag || (typeof dragIdx !== 'undefined' && dragIdx >= 0) || (typeof fDrag !== 'undefined' && fDrag)) e.preventDefault();   // จับปุ่มแถบ / จุด EQ / ปุ่ม Main อยู่
+}, { capture: true, passive: false });
+// กันอีกชั้น: ระหว่างลากอยู่ นิ้วขยับยังไงหน้าก็ไม่เลื่อน (บางเครื่องเริ่มเลื่อนก่อนรู้ว่าจับปุ่ม)
+document.addEventListener('touchmove', e => {
+  if (rDrag || (typeof dragIdx !== 'undefined' && dragIdx >= 0) || (typeof fDrag !== 'undefined' && fDrag)) e.preventDefault();
 }, { capture: true, passive: false });
 document.addEventListener('pointercancel', rEnd, true);
 
