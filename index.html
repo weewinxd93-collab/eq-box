@@ -1705,8 +1705,8 @@ function renderPeq() {
     { const [lo, hi, d] = qRange(p.t), qe = q('[data-k=q]');   // แถบลาก Q
       if (rDrag?.el !== qe) qe.value = Math.round(tfPos(Math.min(hi, Math.max(lo, p.q)), lo, hi, d) * 1000);
       q('.ql').textContent = (SHELFISH.has(p.t) ? 'ความชัน' : 'ความกว้าง') + ' (' + qWord(p.t, p.q) + ')'; q('.qv').textContent = 'Q ' + p.q; }
-    const hot = gOk && p.g > 6; row.classList.toggle('hot', hot);
-    q('.gl').textContent = hot ? 'เกน (dB) ⚠ เกิน +6 เสียงอาจวูบ' : 'เกน (dB)';
+    const hot = gOk && p.g > EQ.FIXED_HR; row.classList.toggle('hot', hot);   // เกินที่เผื่อ 12 dB = ลิมิตเตอร์เริ่มช่วย
+    q('.gl').textContent = hot ? 'เกน (dB) ⚠ เกิน +' + EQ.FIXED_HR + ' ลิมิตเตอร์ช่วยกันแตก' : 'เกน (dB)';
     q('[data-k=g]').value = p.g; q('[data-k=g]').disabled = !gOk;
     if (document.activeElement !== q('[data-k=gn]')) q('[data-k=gn]').value = p.g; q('[data-k=gn]').disabled = !gOk;
   });
