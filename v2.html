@@ -61,6 +61,23 @@ section>h2{font-size:18px;margin:0;color:var(--text);font-weight:800;display:fle
 .howto li{counter-increment:st;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;font-size:14px}
 .howto li::before{content:counter(st);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-weight:800;font-size:13px}
 .howto b{color:var(--text)}
+/* ปุ่ม ⓘ + กล่องคำอธิบายลอย (ไม่ดันหน้า) */
+section,.pagehead,.presetbox{position:relative}
+.ibtn{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;cursor:pointer;user-select:none;-webkit-user-select:none;
+  font:italic 800 14px/1 Georgia,"Times New Roman",serif;color:var(--acc)!important;background:var(--accSoft);border:1.5px solid color-mix(in srgb,var(--acc) 55%,transparent);vertical-align:middle;transition:background .15s,color .15s}
+.ibtn:hover{background:color-mix(in srgb,var(--acc) 28%,transparent)}
+.ibtn.open{background:var(--acc);color:#fff!important}
+.ibtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tip{display:none;position:absolute;z-index:40;left:12px;right:12px;max-width:560px;padding:14px 16px;border-radius:16px;background:var(--panel);
+  border:1px solid color-mix(in srgb,var(--acc) 55%,var(--line));box-shadow:0 18px 44px rgba(0,0,0,.45);font-size:14px;font-weight:400;line-height:1.55;color:var(--text)!important}
+.tip.open{display:block;animation:tipIn .14s ease-out}
+@keyframes tipIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.tip p{margin:0 0 6px} .tip p:last-child{margin-bottom:0}
+.tip .howto{margin:8px 0 0}
+section.locked .tip,section.locked .tip *{color:var(--text)!important}
+section.locked .tip .note{color:var(--dim)!important}
+.lead{margin:8px 0 0;font-size:15px}
+body.connected #boxPanel .lead{display:none}
 /* แถบเตือน */
 .warnbar{display:none;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;font-weight:700;font-size:14px}
 .warnbar button{margin-left:auto;font-size:13px;padding:5px 12px;min-height:32px}
@@ -296,41 +313,43 @@ input[type=range].rdrag{accent-color:var(--accR)}
 
 <!-- ===== แท็บ 1: หน้าหลัก ===== -->
 <div class="tab" data-tab="home">
-  <div class="pagehead"><h2>หน้าหลัก</h2><p>เชื่อมต่อกล่อง ดูความดังที่ออกลำโพง และคุมความดังรวม</p></div>
+  <div class="pagehead"><h2>หน้าหลัก <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h2><div class="tip"><p>เชื่อมต่อกล่อง ดูความดังที่ออกลำโพง และคุมความดังรวม</p></div></div>
   <div class="warns">
     <div class="warnbar" id="muteWarn">🔇 ปิดเสียงอยู่ (Mute) · ลำโพงจะเงียบ <button data-unmute>เปิดเสียง</button></div>
     <div class="warnbar" id="xoWarn">⚠️ ตัดเสียงบางช่องอยู่ (ทดสอบลำโพง) · เสียงจะไม่ครบ <button data-go="test">ไปดู</button></div>
   </div>
 
   <section id="boxPanel" class="hide">
-    <h2>เชื่อมต่อกล่อง</h2>
+    <h2>เชื่อมต่อกล่อง <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h2>
     <div class="okline">เชื่อมต่อกล่องแล้ว พร้อมใช้งาน</div>
-    <p class="sub">ทำครั้งแรกตามนี้ (ครั้งต่อไปกดปุ่มเดียว)</p>
+    <p class="lead">กดปุ่มสีม่วง <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b></p>
+    <div class="tip">
+    <p><b>ทำครั้งแรกตามนี้</b> (ครั้งต่อไปกดปุ่มเดียว)</p>
     <ol class="howto">
       <li><span>เสียบไฟกล่อง แล้ว<b>ต่อบลูทูธ "EQ-Box"</b> ในมือถือ เพื่อเล่นเพลงผ่านกล่อง</span></li>
       <li><span>กดปุ่มสีม่วง <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b> ในรายการ</span></li>
       <li><span>เมื่อขึ้น ✓ เชื่อมต่อแล้ว ไปแท็บ <b>🎚️ ปรับเสียง</b> เพื่อปรับเบส กลาง แหลม</span></li>
     </ol>
     <p class="note" style="margin:10px 0 0">Android ใช้ Chrome · iPhone ใช้แอป Bluefy · คอมใช้ Chrome/Edge · ปุ่ม "พอร์ต COM" = ต่อผ่านสาย USB</p>
+    </div>
     <span class="note" id="boxNote"></span>
   </section>
 
   <section class="speccard">
-    <h2>เสียงที่ออกตอนนี้
+    <h2>เสียงที่ออกตอนนี้ <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span>
       <span class="legend"><b style="background:var(--dim)"></b>เข้า<b style="background:var(--ok)"></b>ออก</span>
       <span class="spacer"></span>
       <button id="specBtn" title="ปิดกราฟ = กล่องหยุดส่งข้อมูลกราฟทางบลูทูธ วิทยุมือถือว่างที่สุด เพลงเสถียรที่สุด">กราฟ: เปิด</button>
       <span id="specInfo">ยังไม่มีสัญญาณ</span>
     </h2>
-    <p class="sub">แถบสี: <b style="color:var(--ok)">เขียว</b> = ปลอดภัย · <b style="color:var(--warn)">เหลือง</b> = ใกล้เต็ม · <b style="color:var(--bad)">แดง</b> = เสี่ยงแตก</p>
+    <div class="tip"><p>แถบสีบอกความดังที่ส่งออกลำโพง: <b style="color:var(--ok)">เขียว</b> = ปลอดภัย · <b style="color:var(--warn)">เหลือง</b> = ใกล้เต็ม · <b style="color:var(--bad)">แดง</b> = เสี่ยงแตก</p><div class="note" id="specNote"></div><p class="note" style="margin-top:6px">ปุ่ม "กราฟ: ปิด" = กล่องหยุดส่งข้อมูลกราฟ บลูทูธว่างขึ้น เพลงเสถียรที่สุด</p></div>
     <div class="lvl" title="ความดังสูงสุดที่ออกลำโพงตอนนี้ (0 = เต็มสเกล เกินนี้เสียงแตก)"><span class="lvn">ความดังขาออก</span><div class="lvbar"><div class="lvfill" id="lvFill"></div><span class="lvt" style="left:70%">-12</span><span class="lvt" style="left:92.5%">-3</span><span class="lvt" style="left:100%;transform:translateX(-100%)">0</span></div><b class="lvs" id="lvTxt">—</b></div>
     <canvas id="spec"></canvas>
-    <div class="note" id="specNote" style="margin-top:8px"></div>
   </section>
 
   <section class="maincard">
-    <h2>ความดังรวม</h2>
-    <p class="sub">ลากปุ่มเฟดเดอร์ขึ้นลง · แนะนำให้อยู่ราว 0 dB แล้วไปเพิ่มเสียงที่แอมป์</p>
+    <h2>ความดังรวม <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h2>
+    <div class="tip"><p>จับปุ่มเฟดเดอร์แล้วลากขึ้นลง (แตะรางเฉย ๆ ไม่เปลี่ยนค่า กันเสียงกระโดด)</p><p>แนะนำให้อยู่ราว <b>0 dB</b> แล้วไปเพิ่มเสียงที่แอมป์ · <b>ปิดเสียง (Mute)</b> กดได้เสมอแม้ล็อกอยู่</p><p>ตัวกันเสียงแตก: บอกว่ากำลังกดเสียงลงกี่ dB · ดันได้สูงสุด: ความดังรวมดันเกินค่านี้ไม่ได้</p></div>
     <div class="master">
       <div class="fader">
         <div class="vfader" id="fader" role="slider" tabindex="0" aria-label="Main" aria-valuemin="-60" aria-valuemax="10" title="จับปุ่มแล้วลากเพื่อปรับ (แตะรางไม่เปลี่ยนค่า)">
@@ -374,18 +393,19 @@ input[type=range].rdrag{accent-color:var(--accR)}
 
 <!-- ===== แท็บ 2: ปรับเสียง ===== -->
 <div class="tab" data-tab="eq" hidden>
-  <div class="pagehead"><h2>ปรับเสียง</h2><p>เพิ่มหรือลดเสียงทีละย่าน เช่น ดันเบส ลดเสียงอู้ เพิ่มเสียงแหลม</p></div>
-  <div class="warns">
-    <div class="warnbar" id="muteWarn2">🔇 ปิดเสียงอยู่ (Mute) <button data-unmute>เปิดเสียง</button></div>
-  </div>
+  <div class="pagehead"><h2>ปรับเสียง <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h2><div class="tip"><p>เพิ่มหรือลดเสียงทีละย่าน เช่น ดันเบส ลดเสียงอู้ เพิ่มเสียงแหลม</p>
   <ol class="howto">
     <li><span>กด <b>🔒 ล็อกอยู่</b> ให้เป็น 🔓 ปรับได้ ก่อน (กันมือไปโดน)</span></li>
     <li><span>กด <b>"+ เพิ่มจุด"</b> หรือแตะสองครั้งบนกราฟตรงย่านที่อยากปรับ · ซ้าย = เบส · กลาง = เสียงร้อง · ขวา = แหลม</span></li>
     <li><span><b>ลากจุดขึ้น</b> = ดังขึ้น · <b>ลากลง</b> = เบาลง · ลากซ้ายขวา = เปลี่ยนย่าน · ปรับละเอียดได้ที่ช่องด้านล่างกราฟ</span></li>
     <li><span>ได้เสียงที่ชอบแล้ว กด <b>"บันทึก"</b> ที่ช่องด้านล่างสุด · ครั้งหน้า <b>กดชื่อช่อง</b> เพื่อเรียกกลับมา</span></li>
   </ol>
+  <p class="note" style="margin-top:8px">คอม: หมุนล้อเมาส์บนจุด = เปลี่ยนความกว้าง (Q)</p></div></div>
+  <div class="warns">
+    <div class="warnbar" id="muteWarn2">🔇 ปิดเสียงอยู่ (Mute) <button data-unmute>เปิดเสียง</button></div>
+  </div>
   <section class="eqcard">
-    <h2>EQ
+    <h2>EQ <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span>
       <span class="legend"><b style="background:var(--acc)"></b>ซ้าย<b style="background:var(--accR)"></b>ขวา</span>
       <span class="spacer"></span>
       <button id="eqReset" title="ให้เส้นกลับเป็นแบนราบ 0 dB (ไม่แตะความดังรวม / Mute)">รีเซ็ต EQ</button>
@@ -393,6 +413,7 @@ input[type=range].rdrag{accent-color:var(--accR)}
       <button id="hrBtn" hidden>กันเสียงแตก</button>
       <span id="hdr">เผื่อที่ 12 dB</span>
     </h2>
+    <div class="tip"><p><b>จุดสี</b> = จุดปรับเสียง · แตะเลขจุดเพื่อเลือก · ลากจุดบนกราฟ: ขึ้น = ดังขึ้น · ลง = เบาลง · ซ้ายขวา = เปลี่ยนย่าน</p><p>เส้นม่วง = ซ้าย · เส้นส้ม = ขวา · "เผื่อที่ 12 dB" = ดันได้ถึง +12 โดยไม่แตก เกินนั้นตัวกันเสียงแตกช่วย</p><p><b>EQ เปิด/ปิด</b> = ฟังเทียบแบบมี/ไม่มี EQ · <b>รีเซ็ต EQ</b> = กลับเป็นเส้นตรง</p></div>
     <div class="peqbar" style="margin-top:12px">
       <span class="pchips" id="peqChips"></span>
       <button id="peqAdd2" title="เพิ่มจุด (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด</button>
@@ -403,10 +424,9 @@ input[type=range].rdrag{accent-color:var(--accR)}
     </div>
     <div class="respwrap"><canvas id="resp"></canvas></div>
     <div id="peqList"></div>
-    <div class="note eqtip">คอม: หมุนล้อเมาส์บนจุด = เปลี่ยนความกว้าง</div>
     <div class="presetbox">
-    <h3>💾 เสียงที่บันทึก</h3>
-    <p class="sub">กดชื่อช่อง = เรียกใช้ · "บันทึก" = เก็บเสียงตอนนี้ (กด 2 ครั้งเพื่อยืนยัน) · ✎ = ตั้งชื่อ · เก็บไว้ในกล่อง ปิดเครื่องก็ยังอยู่</p>
+    <h3>💾 เสียงที่บันทึก <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h3>
+    <div class="tip"><p><b>กดชื่อช่อง</b> = เรียกเสียงนั้นกลับมา (ความดังรวมไม่เปลี่ยน)</p><p><b>บันทึก</b> = เก็บเสียงตอนนี้ (กด 2 ครั้งเพื่อยืนยัน) · <b>✎</b> = ตั้งชื่อ · <b>ลบ</b> = ลบช่อง</p><p>เก็บไว้ในกล่อง ปิดเครื่องก็ยังอยู่</p></div>
     <div class="presets" id="presets">
       <span class="note">ค่าที่บันทึก</span>
       <div class="pslot"><button class="pload" data-n="1">ช่อง 1</button><button class="psave" data-n="1">บันทึก</button><button class="pname" data-n="1" title="ตั้งชื่อช่องนี้">✎</button><button class="pdel" data-n="1" title="ลบช่องนี้">ลบ</button></div>
@@ -420,12 +440,12 @@ input[type=range].rdrag{accent-color:var(--accR)}
 
 <!-- ===== แท็บ 3: ทดสอบลำโพง ===== -->
 <div class="tab" data-tab="test" hidden>
-  <div class="pagehead"><h2>ทดสอบลำโพง</h2><p>ฟังลำโพงทีละย่าน (เบส / กลาง / แหลม) เพื่อเช็คว่าดอกไหนดังหรือเสีย</p></div>
+  <div class="pagehead"><h2>ทดสอบลำโพง <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h2><div class="tip"><p>ฟังลำโพงทีละย่าน (เบส / กลาง / แหลม) เพื่อเช็คว่าดอกไหนดังหรือเสีย</p>
   <ol class="howto">
     <li><span>กด <b>"ตัด"</b> ช่องที่ไม่อยากฟัง เช่น ฟังเฉพาะเบส = ตัดกลางกับแหลม</span></li>
     <li><span>เปิดเพลง หรือใช้ <b>เสียงทดสอบในกล่อง</b> (พิงก์นอยส์) เริ่มเบาแล้วค่อยเพิ่ม</span></li>
     <li><span>เสร็จแล้วกด <b>"เปิดครบทุกช่อง"</b> ทุกครั้ง ไม่งั้นเสียงจะไม่ครบ</span></li>
-  </ol>
+  </ol></div></div>
   <section class="testcard">
     <h2>แยกเสียง 3 ย่าน
       <span class="spacer"></span>
@@ -455,7 +475,7 @@ input[type=range].rdrag{accent-color:var(--accR)}
       <span class="tl">เสียงทดสอบในกล่อง</span>
       <span class="seg" id="toneSeg"><button data-t="off" class="on">ปิด</button><button data-t="pink">พิงก์นอยส์</button><button data-t="sweep">กวาดความถี่</button></span>
       <label class="ctl">ระดับ <input type="range" id="toneLvl" min="-40" max="-12" step="1" value="-30"><output id="toneLvlV">-30 dB</output></label>
-      <span class="note" id="toneNote">ใช้คู่กับปุ่มเปิด/ตัดเสียงของแต่ละช่อง เพื่อฟังลำโพงทีละย่าน</span>
+      <span class="note" id="toneNote"></span>
     </div>
   </section>
 </div>
@@ -2271,6 +2291,28 @@ window.__eq = { get mix() { return mix; }, EQ, setSpectrum };
     const xo = $('xoNote').textContent || '';
     document.body.classList.toggle('xocut', xo !== '' && !/^เปิดครบ/.test(xo));
   };
+  // ปุ่ม ⓘ: วางต่อท้ายชื่อหัวข้อ (ก่อนปุ่มล็อกที่ระบบเดิมใส่) · กดแล้วเปิดกล่องคำอธิบายลอย · กดที่อื่น/Esc = ปิด
+  const tipHost = el => el.closest('.presetbox, .pagehead, section');
+  const closeTips = () => { document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); document.querySelectorAll('.ibtn.open').forEach(b => b.classList.remove('open')); };
+  document.querySelectorAll('.ibtn').forEach(b => {
+    const h = b.parentNode, first = h.childNodes[0];
+    if (first && first !== b && first.nextSibling !== b) h.insertBefore(b, first.nextSibling);
+    const host = tipHost(b), tip = [...host.querySelectorAll('.tip')].find(t => tipHost(t) === host);
+    if (!tip) { b.remove(); return; }
+    const toggle = e => {
+      e.preventDefault(); e.stopPropagation();
+      const open = !tip.classList.contains('open'); closeTips();
+      if (!open) return;
+      const hr = host.getBoundingClientRect(), br = b.getBoundingClientRect();
+      tip.style.top = Math.round(br.bottom - hr.top + 8) + 'px';
+      tip.classList.add('open'); b.classList.add('open');
+    };
+    b.addEventListener('click', toggle);
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') toggle(e); });
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.tip')) closeTips(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTips(); });
+
   new MutationObserver(sync).observe($('connBtn'), { childList: true, characterData: true, subtree: true });
   new MutationObserver(sync).observe($('mute'), { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(sync).observe($('xoNote'), { childList: true, characterData: true, subtree: true });
