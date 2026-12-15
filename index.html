@@ -1613,16 +1613,10 @@ function draw() {
   // เส้นประตั้งที่ความถี่ของแต่ละจุด
   if (on) mix.peq.forEach((p, i) => {
     const x = xOf(p.f, g); ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = PEQ_COL[i]; ctx.globalAlpha = i === selPeq ? 1 : 0.7; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, 26); ctx.lineTo(x, g.h - g.padB); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, g.h - g.padB); ctx.stroke(); ctx.restore();
   });
   ctx.restore();
-  // ป้ายเลขจุดด้านบน (กล่องสี่เหลี่ยม) · จุดที่เลือก = ทึบสี
-  if (on) mix.peq.forEach((p, i) => {
-    const x = Math.max(g.padL + 9, Math.min(g.w - 15, xOf(p.f, g))), col = PEQ_COL[i], sel = i === selPeq;
-    ctx.fillStyle = sel ? col : '#0b0c12'; ctx.fillRect(x - 9, 7, 18, 18);
-    ctx.lineWidth = 1.5; ctx.strokeStyle = sel ? '#fff' : col; ctx.strokeRect(x - 9, 7, 18, 18);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 11px system-ui'; ctx.fillText(i + 1, x, 20); ctx.font = '10px system-ui';
-  });
+  // (เอาป้ายเลขสี่เหลี่ยมด้านบนออกแล้ว: เลขจุดอยู่ในวงกลมบนเส้นแทน)
   // จุดจับลากบนเส้น (เล็ก) · จุดที่เลือก/กำลังลาก ใหญ่ขึ้นมีวงแหวน
   if (on) mix.peq.forEach((p, i) => {
     const x = xOf(p.f, g), y = yOf(EQ.hasGain(p.t) ? p.g : 0, g), col = PEQ_COL[i], sel = i === selPeq, drag = i === dragIdx;
