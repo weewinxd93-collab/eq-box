@@ -192,6 +192,8 @@ button.mute.on{background:var(--bad);border-color:var(--bad);color:#fff}
 .peqbar .lbl{font-size:13px;color:var(--dim)}
 #peqOn{min-width:64px}
 #peqAdd2{background:var(--grad);border:0;color:#fff;font-weight:800}
+.eqcard>h2 .legend{display:none}   /* กราฟ EQ ใช้เส้นเดียวหลายสีตามจุดแล้ว ไม่ต้องมีป้ายซ้าย/ขวา */
+.respwrap{background:linear-gradient(180deg,color-mix(in srgb,var(--panel2) 70%,#000) 0%,var(--panel2) 100%)}
 .respwrap{position:relative;border-radius:14px;background:var(--panel2)}
 canvas#resp{position:relative;width:100%;height:290px;display:block;background:transparent;border-radius:14px;touch-action:pan-y}
 @media (max-width:640px){canvas#resp{height:250px}}
@@ -442,7 +444,7 @@ input[type=range].rdrag{accent-color:var(--accR)}
       <button id="hrBtn" hidden>กันเสียงแตก</button>
       <span id="hdr">เผื่อที่ 12 dB</span>
     </h2>
-    <div class="tip"><p><b>จุดสี</b> = จุดปรับเสียง · แตะเลขจุดเพื่อเลือก · ลากจุดบนกราฟ: ขึ้น = ดังขึ้น · ลง = เบาลง · ซ้ายขวา = เปลี่ยนย่าน</p><p>เส้นม่วง = ซ้าย · เส้นส้ม = ขวา · "เผื่อที่ 12 dB" = ดันได้ถึง +12 โดยไม่แตก เกินนั้นตัวกันเสียงแตกช่วย</p><p><b>EQ เปิด/ปิด</b> = ฟังเทียบแบบมี/ไม่มี EQ · <b>รีเซ็ต EQ</b> = กลับเป็นเส้นตรง</p></div>
+    <div class="tip"><p><b>จุดสี</b> = จุดปรับเสียง · แตะเลขจุดเพื่อเลือก · ลากจุดบนกราฟ: ขึ้น = ดังขึ้น · ลง = เบาลง · ซ้ายขวา = เปลี่ยนย่าน</p><p><b>พื้นสี</b> = ผลของแต่ละจุด (สีเดียวกับเลขจุด) · <b>เส้นหนา</b> = เสียงรวมที่ออกจริง ช่วงไหนจุดไหนมีผลมากสุด เส้นเป็นสีของจุดนั้น · จุดที่มีวงแหวน = จุดที่เลือกอยู่</p><p>"เผื่อที่ 12 dB" = ดันได้ถึง +12 โดยไม่แตก เกินนั้นตัวกันเสียงแตกช่วย</p><p><b>EQ เปิด/ปิด</b> = ฟังเทียบแบบมี/ไม่มี EQ · <b>รีเซ็ต EQ</b> = กลับเป็นเส้นตรง</p></div>
     <div class="peqbar" style="margin-top:12px">
       <button id="peqAdd2" title="เพิ่มจุด (หรือแตะสองครั้งบนกราฟตรงความถี่ที่ต้องการ)">+ เพิ่มจุด</button>
       <span class="pchips" id="peqChips"></span>
@@ -1405,32 +1407,73 @@ function draw() {
   const g = geom(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(g.w * dpr)) { cv.width = Math.round(g.w * dpr); cv.height = Math.round(g.h * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, g.w, g.h);
+  // ---- พื้นกราฟ: เส้นตารางจาง · เส้น 0 dB ชัด ----
   ctx.font = '10px system-ui'; ctx.lineWidth = 1;
-  ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--dim');
-  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
-    const x = xOf(f, g); ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, g.h - g.padB); ctx.stroke();
-    ctx.textAlign = 'center'; ctx.fillText(fmtF(f), Math.min(Math.max(x, 12), g.w - 12), g.h - 5);
-  }
-  for (let db = -18; db <= 18; db += 6) {
-    const y = yOf(db, g); ctx.beginPath(); ctx.moveTo(g.padL, y); ctx.lineTo(g.w - 6, y); ctx.stroke();
-    ctx.textAlign = 'right'; ctx.fillText((db > 0 ? '+' : '') + db, g.padL - 4, y + 3);
-  }
+  const gridCol = css('--line'), dimCol = css('--dim');
+  ctx.save(); ctx.globalAlpha = 0.55; ctx.strokeStyle = gridCol;
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) { const x = xOf(f, g); ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, g.h - g.padB); ctx.stroke(); }
+  for (let db = -18; db <= 18; db += 6) { if (db === 0) continue; const y = yOf(db, g); ctx.beginPath(); ctx.moveTo(g.padL, y); ctx.lineTo(g.w - 6, y); ctx.stroke(); }
+  ctx.restore();
+  ctx.fillStyle = dimCol;
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) { ctx.textAlign = 'center'; ctx.fillText(fmtF(f), Math.min(Math.max(xOf(f, g), 12), g.w - 12), g.h - 5); }
+  for (let db = -18; db <= 18; db += 6) { ctx.textAlign = 'right'; ctx.fillText((db > 0 ? '+' : '') + db, g.padL - 4, yOf(db, g) + 3); }
+  const y0 = yOf(0, g);
+  ctx.save(); ctx.strokeStyle = dimCol; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(g.padL, y0); ctx.lineTo(g.w - 6, y0); ctx.stroke(); ctx.restore();
+
   const T = EQ.buildTargets(mix, 44100), N = Math.max(200, Math.round(g.w));
   predictSpecOut(T);   // ระหว่างลาก: เส้นเขียวขยับตาม EQ ทันที
+  const fs = 44100, xAt = i => g.padL + i / (N - 1) * (g.w - g.padL - 6), clampDb = v => Math.max(-Y_DB - 2, Math.min(Y_DB + 2, v));
   const L = [], R = [];
-  for (let i = 0; i < N; i++) { const f = logVal(i / (N - 1), 20, 20000), v = EQ.respAt(T.st, f, 44100), x = EQ.xoverDb(T, f, 44100); L.push(v.l + x); R.push(v.r + x); }
-  const curve = (arr, col, w) => {
-    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
-    arr.forEach((v, i) => { const x = g.padL + i / (N - 1) * (g.w - g.padL - 6), y = yOf(Math.max(-Y_DB - 2, Math.min(Y_DB + 2, v)), g); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.stroke();
-  };
-  ctx.save(); ctx.beginPath(); ctx.rect(g.padL, 6, g.w - g.padL - 6, g.h - g.padB - 6); ctx.clip();
-  curve(R, css('--accR'), 2); curve(L, css('--acc'), 2);
-  ctx.restore();
+  for (let i = 0; i < N; i++) { const f = logVal(i / (N - 1), 20, 20000), v = EQ.respAt(T.st, f, fs), x = EQ.xoverDb(T, f, fs); L.push(v.l + x); R.push(v.r + x); }
+  // ---- รูปโค้งของแต่ละจุด (ใช้ระบายพื้นสี และเลือกสีเส้นรวม) ----
+  const ID5 = [1, 0, 0, 0, 0], bands = [];
   if (mix.peqOn) mix.peq.forEach((p, i) => {
-    const x = xOf(p.f, g), y = yOf(EQ.hasGain(p.t) ? p.g : 0, g);
-    ctx.fillStyle = PEQ_COL[i]; ctx.beginPath(); ctx.arc(x, y, i === dragIdx ? 9 : 7, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(i + 1, x, y + 3.5);
+    const k = 4 + i; if (!T.st[k] || EQ.isId(T.st[k])) { bands.push(null); return; }
+    const only = T.st.map((c, j) => j === k ? c : ID5), arr = new Array(N);
+    for (let n = 0; n < N; n++) arr[n] = EQ.respAt(only, logVal(n / (N - 1), 20, 20000), fs).l;
+    bands.push(arr);
+  });
+  ctx.save(); ctx.beginPath(); ctx.rect(g.padL, 6, g.w - g.padL - 6, g.h - g.padB - 6); ctx.clip();
+  // พื้นสีของแต่ละจุด: จากเส้น 0 dB ถึงรูปโค้งของจุดนั้น (โปร่ง) · จุดที่เลือกเข้มกว่า
+  bands.forEach((arr, i) => {
+    if (!arr) return;
+    const col = PEQ_COL[i], sel = i === selPeq || i === dragIdx;
+    ctx.beginPath(); ctx.moveTo(xAt(0), y0);
+    for (let n = 0; n < N; n++) ctx.lineTo(xAt(n), yOf(clampDb(arr[n]), g));
+    ctx.lineTo(xAt(N - 1), y0); ctx.closePath();
+    ctx.globalAlpha = sel ? 0.30 : 0.16; ctx.fillStyle = col; ctx.fill();
+    ctx.globalAlpha = sel ? 0.75 : 0.45; ctx.strokeStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); for (let n = 0; n < N; n++) { const x = xAt(n), y = yOf(clampDb(arr[n]), g); n ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+  // ขวาต่างจากซ้าย (บาลานซ์/ครอสโอเวอร์แยกข้าง): เส้นขวาจาง ๆ ใต้เส้นหลัก
+  if (R.some((v, i) => Math.abs(v - L[i]) > 0.1)) {
+    ctx.strokeStyle = css('--accR'); ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5; ctx.beginPath();
+    R.forEach((v, i) => { const y = yOf(clampDb(v), g); i ? ctx.lineTo(xAt(i), y) : ctx.moveTo(xAt(i), y); }); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // เส้นรวม: หนา มีแสงเรือง · ช่วงไหนจุดไหนมีผลมากสุด เส้นช่วงนั้นเป็นสีของจุดนั้น (ไม่มีผล = สีหลัก)
+  const base = mix.peqOn ? css('--text') : dimCol;
+  const segCol = n => { let best = -1, bv = 0.35; bands.forEach((a, i) => { if (a && Math.abs(a[n]) > bv) { bv = Math.abs(a[n]); best = i; } }); return best >= 0 ? PEQ_COL[best] : base; };
+  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.shadowBlur = 10; ctx.shadowColor = 'rgba(0,0,0,.35)';
+  let cur = segCol(0); ctx.strokeStyle = cur; ctx.beginPath(); ctx.moveTo(xAt(0), yOf(clampDb(L[0]), g));
+  for (let n = 1; n < N; n++) {
+    const c = segCol(n), x = xAt(n), y = yOf(clampDb(L[n]), g);
+    ctx.lineTo(x, y);
+    if (c !== cur) { ctx.stroke(); cur = c; ctx.strokeStyle = cur; ctx.beginPath(); ctx.moveTo(x, y); }
+  }
+  ctx.stroke();
+  ctx.restore();
+  // จุด: วงกลมสีขอบขาว · จุดที่เลือก/กำลังลาก มีวงแหวนรอบ
+  if (mix.peqOn) mix.peq.forEach((p, i) => {
+    const x = xOf(p.f, g), y = yOf(EQ.hasGain(p.t) ? p.g : 0, g), col = PEQ_COL[i], sel = i === selPeq, drag = i === dragIdx;
+    if (sel || drag) {
+      ctx.beginPath(); ctx.arc(x, y, drag ? 18 : 15, 0, 7); ctx.fillStyle = col; ctx.globalAlpha = 0.18; ctx.fill();
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.beginPath(); ctx.arc(x, y, drag ? 10 : 8.5, 0, 7); ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 10px system-ui'; ctx.fillText(i + 1, x, y + 3.5); ctx.font = '10px system-ui';
   });
   // เผื่อที่คงที่ 12 dB · ลาก EQ ได้ ±18: ส่วนที่รวมเกิน +12 ลิมิตเตอร์ช่วยกันแตก
   const over = T.peakDb > EQ.FIXED_HR + 0.05;
