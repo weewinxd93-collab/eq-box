@@ -2620,6 +2620,20 @@ window.__eq = { get mix() { return mix; }, EQ, setSpectrum };
   document.addEventListener('click', e => { if (!e.target.closest('.tip')) closeTips(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTips(); });
 
+  // ปุ่ม Facebook: บนมือถือเปิดในแอป Facebook (ล็อกอินอยู่แล้ว เห็นโปรไฟล์ทันที) · ไม่มีแอป = เปิดหน้าเว็บแทน
+  document.querySelectorAll('a.credit').forEach(a => a.addEventListener('click', e => {
+    const ua = navigator.userAgent, web = a.href;
+    let app = '';
+    if (/Android/i.test(ua)) app = 'intent://www.facebook.com/Wiraphat2001#Intent;scheme=https;package=com.facebook.katana;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+    else if (/iPhone|iPad|iPod/i.test(ua)) app = 'fb://facewebmodal/f?href=' + encodeURIComponent(web);
+    if (!app) return;   // คอม: เปิดหน้าเว็บตามปกติ
+    e.preventDefault();
+    let left = false; const mark = () => { if (document.hidden) left = true; };
+    document.addEventListener('visibilitychange', mark);
+    location.href = app;
+    setTimeout(() => { document.removeEventListener('visibilitychange', mark); if (!left && !document.hidden) window.open(web, '_blank', 'noopener'); }, 1500);   // iPhone ไม่มีแอป → เว็บ
+  }));
+
   new MutationObserver(sync).observe($('connBtn'), { childList: true, characterData: true, subtree: true });
   new MutationObserver(sync).observe($('mute'), { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(sync).observe($('xoNote'), { childList: true, characterData: true, subtree: true });
