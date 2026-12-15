@@ -465,6 +465,23 @@ canvas#spec{background:#05060a;border:1px solid #2a2d36;border-radius:6px}
 .kbar.drag .kthumb{background:linear-gradient(180deg,#fff,#dcdcdc 45%,#a6a6a6 55%,#ececec)}
 .kbar .kfill,.kbar .kthumb{transition:none}
 @media (min-width:820px){ .knob{grid-template-areas:"label in step" "bar bar bar"!important} .knob .kbar{grid-area:bar} }
+/* ===== ข้อความที่เปลี่ยนค่า: จองความกว้างคงที่ + ตัวเลขกว้างเท่ากัน → หน้าไม่ขยับ ===== */
+body{font-variant-numeric:tabular-nums}
+.fader{width:104px;flex:none}
+#faderV{display:block;width:100%;text-align:center;white-space:nowrap;overflow:hidden;font-size:clamp(17px,4.6vw,22px)}
+#connBtn{width:138px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#stSrc{width:170px;flex:none;text-align:center}
+#stLink{width:172px;flex:none;text-align:center}
+#stLink:empty{visibility:hidden}
+#lockAll{width:218px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#peqAdd2{width:132px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.lockBtn{width:178px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#specBtn,#monoBtn{width:104px;white-space:nowrap;text-align:center}
+#themeBtn{width:112px;white-space:nowrap;text-align:center}
+#balV{display:inline-block;width:110px;white-space:nowrap}
+#grTxt,#ceilV,#lvTxt{white-space:nowrap}
+#boxPanel .okline,#boxPanel .lead{height:48px;margin:0;display:flex;align-items:center;overflow:hidden}
+body:not(.connected) #boxPanel .okline{display:none}
 </style>
 </head>
 <body>
@@ -507,12 +524,12 @@ canvas#spec{background:#05060a;border:1px solid #2a2d36;border-radius:6px}
   <section id="boxPanel" class="hide">
     <h2>เชื่อมต่อกล่อง <span class="ibtn" role="button" tabindex="0" aria-label="คำอธิบาย" title="คำอธิบาย">i</span></h2>
     <div class="okline">เชื่อมต่อกล่องแล้ว พร้อมใช้งาน</div>
-    <p class="lead">กดปุ่มสีชมพู <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b></p>
+    <p class="lead">กดปุ่มสีน้ำเงิน <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b></p>
     <div class="tip">
     <p><b>ทำครั้งแรกตามนี้</b> (ครั้งต่อไปกดปุ่มเดียว)</p>
     <ol class="howto">
       <li><span>เสียบไฟกล่อง แล้ว<b>ต่อบลูทูธ "EQ-Box"</b> ในมือถือ เพื่อเล่นเพลงผ่านกล่อง</span></li>
-      <li><span>กดปุ่มสีชมพู <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b> ในรายการ</span></li>
+      <li><span>กดปุ่มสีน้ำเงิน <b>"เชื่อมต่อกล่อง"</b> ด้านบน แล้วเลือก <b>EQ-Box</b> ในรายการ</span></li>
       <li><span>เมื่อขึ้น ✓ เชื่อมต่อแล้ว ไปแท็บ <b>🎚️ ปรับเสียง</b> เพื่อปรับเบส กลาง แหลม</span></li>
     </ol>
     <p class="note" style="margin:10px 0 0">Android ใช้ Chrome · iPhone ใช้แอป Bluefy · คอมใช้ Chrome/Edge · ปุ่ม "พอร์ต COM" = ต่อผ่านสาย USB</p>
